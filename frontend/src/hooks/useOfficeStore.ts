@@ -11,6 +11,7 @@ import type {
   Workstation,
 } from '../agents/types';
 import { getFloorY } from '../office/blueprint';
+import type { CharacterAnimation } from '../office/characters/characterTypes';
 import type { OfficeDataSource } from '../services/dataSource';
 import { SimulatedOfficeDataSource } from '../services/simulatedDataSource';
 
@@ -40,6 +41,7 @@ interface OfficeState {
   activeFloorView: FloorViewMode;
   playerFloor: FloorNumber;
   showRoomLabels: boolean;
+  animationOverrides: Record<string, CharacterAnimation | null>;
 
   // Interactive 3-storey glass elevator state
   elevatorFloor: FloorNumber;
@@ -56,6 +58,7 @@ interface OfficeState {
   setActiveFloorView: (floor: FloorViewMode) => void;
   setPlayerFloor: (floor: FloorNumber) => void;
   toggleRoomLabels: () => void;
+  setAgentPreviewAnimation: (agentId: string, animation: CharacterAnimation | null) => void;
   callElevator: (floor: FloorNumber) => void;
   setElevatorCurrentY: (y: number) => void;
   setElevatorArrived: (floor: FloorNumber) => void;
@@ -85,6 +88,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   activeFloorView: 'all',
   playerFloor: 0,
   showRoomLabels: true,
+  animationOverrides: {},
 
   elevatorFloor: 0,
   elevatorTargetFloor: 0,
@@ -133,6 +137,14 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     })),
 
   toggleRoomLabels: () => set((state) => ({ showRoomLabels: !state.showRoomLabels })),
+
+  setAgentPreviewAnimation: (agentId, animation) =>
+    set((state) => ({
+      animationOverrides: {
+        ...state.animationOverrides,
+        [agentId]: animation,
+      },
+    })),
 
   callElevator: (floor) => set({ elevatorTargetFloor: floor }),
 

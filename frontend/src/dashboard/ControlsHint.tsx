@@ -65,7 +65,8 @@ export function ControlsHint() {
           </span>
         ) : (
           <span>
-            <strong className="text-white">WASD / Arrows</strong> Walk corridors, stairs & lift ·{' '}
+            <strong className="text-white">WASD / Arrows</strong> Walk stairs & lift ·{' '}
+            <strong className="text-white">G</strong> Wave ·{' '}
             <strong className="text-white">E</strong> Inspect nearby
           </span>
         )}

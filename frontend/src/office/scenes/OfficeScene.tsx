@@ -5,6 +5,7 @@ import type { ComponentRef } from 'react';
 import type { FloorViewMode } from '../../agents/types';
 import { useOfficeStore } from '../../hooks/useOfficeStore';
 import { getFloorY } from '../blueprint';
+import { OfficeCharactersLayer } from '../characters/OfficeCharactersLayer';
 import { PlayerAvatar } from '../characters/PlayerAvatar';
 import { BuildingStructure } from '../structure/BuildingStructure';
 
@@ -36,7 +37,7 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
       target={[3, 4.5, 2]}
       enableDamping
       dampingFactor={0.08}
-      minDistance={10}
+      minDistance={8}
       maxDistance={90}
       maxPolarAngle={Math.PI / 2.08}
       minPolarAngle={0.18}
@@ -55,6 +56,7 @@ export function OfficeScene() {
   const activeFloorView = useOfficeStore((s) => s.activeFloorView);
   const showRoomLabels = useOfficeStore((s) => s.showRoomLabels);
   const selectedTarget = useOfficeStore((s) => s.selectedTarget);
+  const selectAgent = useOfficeStore((s) => s.selectAgent);
   const selectRoom = useOfficeStore((s) => s.selectRoom);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
   const clearSelection = useOfficeStore((s) => s.clearSelection);
@@ -70,6 +72,7 @@ export function OfficeScene() {
         rooms={rooms}
         workstations={workstations}
         activeFloorView={activeFloorView}
+        interactionMode={interactionMode}
         showRoomLabels={showRoomLabels}
         selectedRoomId={selectedTarget?.type === 'room' ? selectedTarget.id : null}
         selectedWorkstationId={
@@ -77,6 +80,15 @@ export function OfficeScene() {
         }
         onSelectRoom={selectRoom}
         onSelectWorkstation={selectWorkstation}
+      />
+
+      {/* Articulated Stylized Employees & Reusable Lively Agent Avatars */}
+      <OfficeCharactersLayer
+        agents={agents}
+        workstations={workstations}
+        activeFloorView={activeFloorView}
+        selectedAgentId={selectedTarget?.type === 'agent' ? selectedTarget.id : null}
+        onSelectAgent={selectAgent}
       />
 
       {interactionMode === 'management' ? (

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Agent, FloorNumber, Rect2D, Workstation } from '../../agents/types';
@@ -9,6 +9,11 @@ import {
   getFloorStructure,
   getFloorY,
 } from '../blueprint';
+import {
+  CEO_PLAYER_APPEARANCE,
+  type CharacterAnimation,
+} from './characterTypes';
+import { StylizedCharacter } from './StylizedCharacter';
 
 interface PlayerAvatarProps {
   agents: Agent[];
@@ -25,10 +30,9 @@ function isBlockedByColliders(x: number, z: number, colliders: Rect2D[]): boolea
 }
 
 /**
- * Controllable low-poly player avatar for Exploration Mode:
- * - Respects deduplicated floor wall colliders (passes smoothly through all doorways!)
- * - Climbs the 18-step switchback staircases smoothly across Floors 1, 2, and 3
- * - Rides the animated 3-storey glass elevator when standing inside the elevator cab
+ * Controllable CEO player avatar for Exploration Mode using the upgraded StylizedCharacter rig.
+ * Supports WASD/Arrow walking, G-to-wave greeting, wall collision, 18-step stair climbing,
+ * and riding the animated 3-storey glass elevator.
  */
 export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   const { camera } = useThree();
@@ -38,21 +42,19 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   const selectAgent = useOfficeStore((s) => s.selectAgent);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
 
-  const playerRef = useRef<THREE.Group>(null);
-  const leftLegRef = useRef<THREE.Mesh>(null);
-  const rightLegRef = useRef<THREE.Mesh>(null);
-  const leftArmRef = useRef<THREE.Mesh>(null);
-  const rightArmRef = useRef<THREE.Mesh>(null);
+  const [playerAnim, setPlayerAnim] = useState<CharacterAnimation>('standing');
+  const playerAnimRef = useRef<CharacterAnimation>('standing');
+  const waveUntilRef = useRef(0);
 
+  const playerRef = useRef<THREE.Group>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const initialFloor = useOfficeStore.getState().playerFloor;
-  const positionRef = useRef(new THREE.Vector3(0, getFloorY(initialFloor), 11.0));
+  const positionRef = useRef(new THREE.Vector3(0, getFloorY(initialFloor), 11.2));
   const stairBaseFloorRef = useRef<FloorNumber | null>(null);
   const facingAngleRef = useRef(Math.PI);
-  const cameraTargetRef = useRef(new THREE.Vector3(0, getFloorY(initialFloor) + 1.1, 11.0));
-  const desiredCamPosRef = useRef(new THREE.Vector3(0, getFloorY(initialFloor) + 5.0, 16.5));
+  const cameraTargetRef = useRef(new THREE.Vector3(0, getFloorY(initialFloor) + 1.1, 11.2));
+  const desiredCamPosRef = useRef(new THREE.Vector3(0, getFloorY(initialFloor) + 6.8, 18.2));
 
-  // Snap avatar smoothly if the user switches floor via HUD buttons while exploring
   const playerFloorFromStore = useOfficeStore((s) => s.playerFloor);
   useEffect(() => {
     const targetY = getFloorY(playerFloorFromStore);
@@ -61,7 +63,6 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
       Math.abs(positionRef.current.y - targetY) > 1.0
     ) {
       positionRef.current.y = targetY;
-      // Keep indoor coordinates safe if moving up from outdoor garden
       positionRef.current.x = THREE.MathUtils.clamp(positionRef.current.x, -20, 20);
       positionRef.current.z = THREE.MathUtils.clamp(positionRef.current.z, -8, 13);
     }
@@ -72,6 +73,10 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
       const key = event.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
         keysRef.current.add(key);
+      }
+
+      if (key === 'g') {
+        waveUntilRef.current = performance.now() + 2000;
       }
 
       if (key === 'e' || key === 'enter') {
@@ -106,7 +111,7 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     };
   }, [selectAgent, selectWorkstation, setNearbyInteractable, setPlayerNearElevator]);
 
-  useFrame(({ clock }, delta) => {
+  useFrame((_, delta) => {
     const clampedDelta = Math.min(delta, 0.05);
     const store = useOfficeStore.getState();
     const currentFloor = store.playerFloor;
@@ -122,7 +127,17 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     const isMoving = moveX !== 0 || moveZ !== 0;
     const speed = 5.4;
 
-    // Check if inside the glass elevator cab
+    const nextAnim: CharacterAnimation = isMoving
+      ? 'walking'
+      : performance.now() < waveUntilRef.current
+        ? 'waving'
+        : 'standing';
+
+    if (nextAnim !== playerAnimRef.current) {
+      playerAnimRef.current = nextAnim;
+      setPlayerAnim(nextAnim);
+    }
+
     const inElevCab =
       positionRef.current.x > VERTICAL_CORE.elevatorShaft.minX + 0.15 &&
       positionRef.current.x < VERTICAL_CORE.elevatorShaft.maxX - 0.15 &&
@@ -137,7 +152,6 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
 
     setPlayerNearElevator(nearElevator);
 
-    // If riding moving elevator, track cab elevation smoothly
     if (inElevCab) {
       positionRef.current.y = store.elevatorCurrentY;
       const nearestFloor = Math.round(
@@ -172,7 +186,6 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
         maxZ,
       );
 
-      // Slide smoothly along wall axes when brushing walls
       if (!isBlockedByColliders(nextX, positionRef.current.z, colliders)) {
         positionRef.current.x = nextX;
       }
@@ -187,7 +200,6 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
       facingAngleRef.current += angleDiff * Math.min(1, clampedDelta * 12);
     }
 
-    // Handle smooth 18-step switchback stair climbing inside VERTICAL_CORE.stairs
     const inStairwell =
       positionRef.current.x >= VERTICAL_CORE.stairs.minX + 0.1 &&
       positionRef.current.x <= VERTICAL_CORE.stairs.maxX - 0.1 &&
@@ -196,7 +208,6 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
 
     if (inStairwell) {
       if (stairBaseFloorRef.current === null) {
-        // Entering from West flight climbs UP from currentFloor; entering from East flight descends to currentFloor - 1
         const isEastFlight = positionRef.current.x > -3.5;
         if (isEastFlight && currentFloor > 0) {
           stairBaseFloorRef.current = (currentFloor - 1) as FloorNumber;
@@ -213,14 +224,11 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
       const x = positionRef.current.x;
 
       if (z <= -13.0) {
-        // Flat mid-landing
         positionRef.current.y = baseY + BUILDING_CONFIG.floorHeight / 2;
       } else if (x < -3.5) {
-        // West flight: Z from -9 -> -13 climbs 0 -> +2.25
         const t = THREE.MathUtils.clamp((-9.0 - z) / 4.0, 0, 1);
         positionRef.current.y = baseY + t * (BUILDING_CONFIG.floorHeight / 2);
       } else {
-        // East flight: Z from -13 -> -9 climbs +2.25 -> +4.5
         const t = THREE.MathUtils.clamp((z - -13.0) / 4.0, 0, 1);
         positionRef.current.y =
           baseY + BUILDING_CONFIG.floorHeight / 2 + t * (BUILDING_CONFIG.floorHeight / 2);
@@ -243,22 +251,14 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     }
 
     if (playerRef.current) {
-      const walkBob = isMoving ? Math.abs(Math.sin(clock.getElapsedTime() * 10)) * 0.06 : 0;
       playerRef.current.position.set(
         positionRef.current.x,
-        positionRef.current.y + walkBob,
+        positionRef.current.y,
         positionRef.current.z,
       );
       playerRef.current.rotation.y = facingAngleRef.current;
     }
 
-    const swing = isMoving ? Math.sin(clock.getElapsedTime() * 10) * 0.55 : 0;
-    if (leftLegRef.current) leftLegRef.current.rotation.x = swing;
-    if (rightLegRef.current) rightLegRef.current.rotation.x = -swing;
-    if (leftArmRef.current) leftArmRef.current.rotation.x = -swing * 0.7;
-    if (rightArmRef.current) rightArmRef.current.rotation.x = swing * 0.7;
-
-    // Elevated cutaway-friendly third-person follow camera (never trapped inside ceilings!)
     desiredCamPosRef.current.set(
       positionRef.current.x,
       positionRef.current.y + 7.2,
@@ -267,12 +267,11 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     camera.position.lerp(desiredCamPosRef.current, Math.min(1, clampedDelta * 6));
     cameraTargetRef.current.set(
       positionRef.current.x,
-      positionRef.current.y + 1.1,
+      positionRef.current.y + 1.15,
       positionRef.current.z - 0.6,
     );
     camera.lookAt(cameraTargetRef.current);
 
-    // Proximity inspection check on current floor
     let closest: { type: 'agent' | 'workstation'; id: string; label: string } | null = null;
     let closestDist = 3.0;
 
@@ -305,53 +304,22 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   });
 
   return (
-    <group ref={playerRef} position={[0, getFloorY(initialFloor), 11.0]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-        <ringGeometry args={[0.32, 0.42, 24]} />
+    <group ref={playerRef} position={[0, getFloorY(initialFloor), 11.2]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]}>
+        <ringGeometry args={[0.36, 0.48, 24]} />
         <meshStandardMaterial
           color="#38BDF8"
           emissive="#38BDF8"
-          emissiveIntensity={0.5}
+          emissiveIntensity={0.6}
         />
       </mesh>
-      <mesh ref={leftLegRef} position={[-0.1, 0.25, 0]} castShadow>
-        <capsuleGeometry args={[0.065, 0.26, 6, 8]} />
-        <meshStandardMaterial color="#1E293B" roughness={0.85} />
-      </mesh>
-      <mesh ref={rightLegRef} position={[0.1, 0.25, 0]} castShadow>
-        <capsuleGeometry args={[0.065, 0.26, 6, 8]} />
-        <meshStandardMaterial color="#1E293B" roughness={0.85} />
-      </mesh>
-      <mesh position={[0, 0.66, 0]} castShadow>
-        <boxGeometry args={[0.42, 0.46, 0.26]} />
-        <meshStandardMaterial color="#0284C7" roughness={0.75} />
-      </mesh>
-      <mesh ref={leftArmRef} position={[-0.27, 0.66, 0]} castShadow>
-        <capsuleGeometry args={[0.055, 0.26, 6, 8]} />
-        <meshStandardMaterial color="#0284C7" roughness={0.75} />
-      </mesh>
-      <mesh ref={rightArmRef} position={[0.27, 0.66, 0]} castShadow>
-        <capsuleGeometry args={[0.055, 0.26, 6, 8]} />
-        <meshStandardMaterial color="#0284C7" roughness={0.75} />
-      </mesh>
-      <group position={[0, 1.15, 0]}>
-        <mesh castShadow>
-          <sphereGeometry args={[0.25, 16, 14]} />
-          <meshStandardMaterial color="#FCD5B5" roughness={0.75} />
-        </mesh>
-        <mesh position={[0, 0.09, -0.02]} castShadow>
-          <sphereGeometry args={[0.265, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.56]} />
-          <meshStandardMaterial color="#334155" roughness={0.7} />
-        </mesh>
-        <mesh position={[-0.08, 0.01, 0.225]}>
-          <sphereGeometry args={[0.03, 8, 8]} />
-          <meshStandardMaterial color="#0F172A" />
-        </mesh>
-        <mesh position={[0.08, 0.01, 0.225]}>
-          <sphereGeometry args={[0.03, 8, 8]} />
-          <meshStandardMaterial color="#0F172A" />
-        </mesh>
-      </group>
+      <StylizedCharacter
+        appearance={CEO_PLAYER_APPEARANCE}
+        animation={playerAnim}
+        expression={playerAnim === 'waving' ? 'happy' : 'neutral'}
+        emote={playerAnim === 'waving' ? 'wave' : 'none'}
+        showLabel={false}
+      />
     </group>
   );
 }

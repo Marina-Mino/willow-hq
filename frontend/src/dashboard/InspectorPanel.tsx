@@ -6,11 +6,28 @@ import {
   Laptop,
   LayoutGrid,
   ListTodo,
+  Sparkles,
   User,
   X,
 } from 'lucide-react';
 import { useOfficeStore } from '../hooks/useOfficeStore';
 import { FLOOR_META, getRectDimensions } from '../office/blueprint';
+import type { CharacterAnimation } from '../office/characters/characterTypes';
+
+const PREVIEW_ANIMATIONS: Array<{ value: CharacterAnimation | null; label: string }> = [
+  { value: null, label: 'Auto' },
+  { value: 'typing', label: 'Typing' },
+  { value: 'waving', label: 'Wave' },
+  { value: 'talking', label: 'Talk' },
+  { value: 'laughing', label: 'Laugh' },
+  { value: 'celebrating', label: 'Celebrate' },
+  { value: 'thinking', label: 'Think' },
+  { value: 'confused', label: 'Confused' },
+  { value: 'frustrated', label: 'Frustrated' },
+  { value: 'tired', label: 'Tired' },
+  { value: 'break', label: 'Coffee Break' },
+  { value: 'walking', label: 'Walk' },
+];
 
 function formatTime(isoString: string | null): string {
   if (!isoString) return 'Never';
@@ -32,6 +49,8 @@ export function InspectorPanel() {
   const selectAgent = useOfficeStore((s) => s.selectAgent);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
   const selectRoom = useOfficeStore((s) => s.selectRoom);
+  const animationOverrides = useOfficeStore((s) => s.animationOverrides);
+  const setAgentPreviewAnimation = useOfficeStore((s) => s.setAgentPreviewAnimation);
 
   if (!selectedTarget) return null;
 
@@ -225,6 +244,37 @@ export function InspectorPanel() {
           </div>
 
           <p className="leading-relaxed text-slate-300">{agent.description}</p>
+
+          {/* Interactive Animation & Emote Preview (Lively Agent Package) */}
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-slate-200">
+              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+              Animation & Emote Preview
+            </div>
+            <p className="mb-2 text-[10px] leading-snug text-slate-400">
+              Visual game animations & UI feedback (not real AI internal emotions).
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {PREVIEW_ANIMATIONS.map((opt) => {
+                const current = animationOverrides[agent.id] ?? null;
+                const active = current === opt.value;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setAgentPreviewAnimation(agent.id, opt.value)}
+                    className={`cursor-pointer rounded-md px-2 py-1 text-[10px] font-medium transition ${
+                      active
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
             <div className="mb-2 flex items-center gap-1.5 font-semibold text-slate-200">

@@ -64,7 +64,7 @@ export function TopBar() {
             )}
           </div>
           <p className="text-[11px] text-slate-400">
-            Stage 3 Interiors · 3 Storeys · 7 Depts · Garden
+            Stage 4 Characters · Lively Agent Package
           </p>
         </div>
       </div>

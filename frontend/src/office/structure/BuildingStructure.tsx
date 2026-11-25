@@ -23,6 +23,7 @@ interface BuildingStructureProps {
   rooms: RoomDefinition[];
   workstations: Workstation[];
   activeFloorView: FloorViewMode;
+  interactionMode: 'management' | 'exploration';
   showRoomLabels: boolean;
   selectedRoomId: string | null;
   selectedWorkstationId: string | null;
@@ -159,6 +160,7 @@ export function BuildingStructure({
   rooms,
   workstations,
   activeFloorView,
+  interactionMode,
   showRoomLabels,
   selectedRoomId,
   selectedWorkstationId,
@@ -323,6 +325,7 @@ export function BuildingStructure({
                 room={room}
                 isSelected={selectedRoomId === room.id}
                 showLabel={
+                  interactionMode === 'management' &&
                   showRoomLabels &&
                   floorVisible &&
                   (activeFloorView === 'all'
