@@ -12,7 +12,11 @@ import {
 } from 'lucide-react';
 import { useOfficeStore } from '../hooks/useOfficeStore';
 import { FLOOR_META, getRectDimensions } from '../office/blueprint';
-import type { CharacterAnimation } from '../office/characters/characterTypes';
+import {
+  type CharacterAnimation,
+  computeAgentPortraitCamera,
+  computeAgentWorldPose,
+} from '../office/characters/characterTypes';
 
 const PREVIEW_ANIMATIONS: Array<{ value: CharacterAnimation | null; label: string }> = [
   { value: null, label: 'Auto' },
@@ -252,12 +256,11 @@ export function InspectorPanel() {
             type="button"
             onClick={() => {
               setInteractionMode('management');
-              const floor = workstation ? workstation.floor : 0;
-              setActiveFloorView(floor);
-              const baseX = workstation ? workstation.position[0] : 15.2;
-              const baseY = floor * 4.5;
-              const baseZ = workstation ? workstation.position[2] : 9.6;
-              focusCameraOn([baseX + 1.5, baseY + 2.35, baseZ + 2.6], [baseX, baseY + 1.25, baseZ]);
+              const agentIndex = agents.findIndex((item) => item.id === agent.id);
+              const pose = computeAgentWorldPose(agent, workstations, Math.max(0, agentIndex));
+              setActiveFloorView(pose.floor);
+              const portrait = computeAgentPortraitCamera(pose);
+              focusCameraOn(portrait.position, portrait.lookAt);
             }}
             className="w-full cursor-pointer rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 text-center font-semibold text-sky-300 transition hover:bg-sky-500/25"
           >

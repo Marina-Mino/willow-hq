@@ -49,7 +49,7 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
       target={[3, 4.5, 2]}
       enableDamping
       dampingFactor={0.08}
-      minDistance={2.6}
+      minDistance={1.8}
       maxDistance={90}
       maxPolarAngle={Math.PI / 2.08}
       minPolarAngle={0.18}

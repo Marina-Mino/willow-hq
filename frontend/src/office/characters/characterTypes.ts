@@ -1,4 +1,5 @@
-import type { Agent, AgentStatus } from '../../agents/types';
+import type { Agent, AgentStatus, FloorNumber, Workstation } from '../../agents/types';
+import { getFloorY } from '../blueprint';
 
 export type CharacterAnimation =
   | 'standing'
@@ -41,118 +42,175 @@ export type CharacterEmote =
   | 'coffee'
   | 'offline';
 
+export type CharacterSilhouette = 'masculine' | 'feminine';
 export type HairStyle = 'quiff' | 'bob' | 'ponytail' | 'curly' | 'sidepart' | 'longwave';
-export type OutfitStyle = 'blazer' | 'hoodie' | 'sweater' | 'vest';
+export type OutfitStyle = 'blazer' | 'blouse' | 'vest' | 'sweater' | 'shirt-tie';
+export type BottomStyle = 'trousers' | 'skirt';
+export type SleeveLength = 'long' | 'rolled' | 'short';
 export type BodyBuild = 'slim' | 'standard' | 'broad';
-export type FacialHair = 'none' | 'stubble' | 'neat-beard';
+export type FacialHair = 'none' | 'mustache' | 'neat-beard';
 
 export interface CharacterAppearanceProfile {
+  silhouette: CharacterSilhouette;
   skinColor: string;
   hairColor: string;
-  eyeColor: string;
   hairStyle: HairStyle;
   outfitStyle: OutfitStyle;
+  bottomStyle: BottomStyle;
+  sleeveLength: SleeveLength;
   bodyBuild: BodyBuild;
   facialHair: FacialHair;
   topColor: string;
-  accentColor: string; // tie / scarf / collar / inner shirt
+  shirtColor: string; // inner dress shirt / blouse under jacket or vest
+  accentColor: string; // tie / trim / hair tie / stripe
   pantsColor: string;
   shoeColor: string;
+  beltColor: string;
+  lipColor?: string;
   hasGlasses: boolean;
+  glassesColor: string;
+  hasHeadset: boolean;
+  hasNecklace: boolean;
   hasLanyard: boolean;
 }
 
 /**
- * Curated semi-realistic profiles for Willow HQ staff.
+ * Curated Synty POLYGON Office Pack inspired profiles for Willow HQ staff.
  */
 const PRESET_APPEARANCES: Record<string, CharacterAppearanceProfile> = {
+  // Willow Receptionist — directly inspired by the Synty headset receptionist (blouse + skirt + glasses + headset)
   'agent-receptionist-01': {
-    skinColor: '#F1C5A3',
-    hairColor: '#4A2E1B',
-    eyeColor: '#5B3A29',
-    hairStyle: 'ponytail',
-    outfitStyle: 'blazer',
-    bodyBuild: 'slim',
-    facialHair: 'none',
-    topColor: '#0F766E',
-    accentColor: '#F59E0B',
-    pantsColor: '#1E293B',
-    shoeColor: '#2B2F36',
-    hasGlasses: false,
-    hasLanyard: true,
-  },
-  'agent-pa-01': {
-    skinColor: '#F5CEB0',
-    hairColor: '#231C18',
-    eyeColor: '#3B6E8C',
+    silhouette: 'feminine',
+    skinColor: '#EDC3A3',
+    hairColor: '#D6AA5B',
     hairStyle: 'longwave',
-    outfitStyle: 'blazer',
+    outfitStyle: 'blouse',
+    bottomStyle: 'skirt',
+    sleeveLength: 'short',
     bodyBuild: 'slim',
     facialHair: 'none',
-    topColor: '#312E81',
-    accentColor: '#38BDF8',
-    pantsColor: '#1E293B',
-    shoeColor: '#1F242D',
+    topColor: '#EEF2F6',
+    shirtColor: '#EEF2F6',
+    accentColor: '#2B3440',
+    pantsColor: '#2E343E',
+    shoeColor: '#252A32',
+    beltColor: '#4E3629',
+    lipColor: '#C57B72',
     hasGlasses: true,
+    glassesColor: '#0F766E',
+    hasHeadset: true,
+    hasNecklace: false,
     hasLanyard: true,
   },
-  'agent-hq-host-01': {
-    skinColor: '#C98E67',
-    hairColor: '#1D1816',
-    eyeColor: '#4B3222',
-    hairStyle: 'curly',
-    outfitStyle: 'hoodie',
-    bodyBuild: 'broad',
-    facialHair: 'stubble',
-    topColor: '#C2410C',
-    accentColor: '#FEF3C7',
-    pantsColor: '#334155',
-    shoeColor: '#F1F5F9',
-    hasGlasses: false,
-    hasLanyard: true,
-  },
-  'agent-hq-host-02': {
-    skinColor: '#EBC09E',
-    hairColor: '#9A4D22',
-    eyeColor: '#2E7D5B',
+  // Personal Assistant 01 — tailored espresso/slate open blazer over ivory top + pencil skirt + necklace + glasses
+  'agent-pa-01': {
+    silhouette: 'feminine',
+    skinColor: '#F0C8AA',
+    hairColor: '#3E2B22',
     hairStyle: 'bob',
-    outfitStyle: 'sweater',
+    outfitStyle: 'blazer',
+    bottomStyle: 'skirt',
+    sleeveLength: 'rolled',
     bodyBuild: 'slim',
     facialHair: 'none',
-    topColor: '#BE185D',
-    accentColor: '#F8FAFC',
-    pantsColor: '#334155',
-    shoeColor: '#4A3628',
+    topColor: '#3D4452',
+    shirtColor: '#F5F3EE',
+    accentColor: '#C79B52',
+    pantsColor: '#2B303A',
+    shoeColor: '#252830',
+    beltColor: '#694730',
+    lipColor: '#B86B64',
     hasGlasses: true,
+    glassesColor: '#1E242D',
+    hasHeadset: false,
+    hasNecklace: true,
     hasLanyard: true,
   },
-  'agent-hq-host-03': {
-    skinColor: '#E3B38E',
-    hairColor: '#B88336',
-    eyeColor: '#3B6E8C',
+  // Alex (Cafeteria Host) — Synty tailored slate waistcoat + crisp white rolled sleeves + sculpted beard
+  'agent-hq-host-01': {
+    silhouette: 'masculine',
+    skinColor: '#A97352',
+    hairColor: '#241B17',
     hairStyle: 'sidepart',
     outfitStyle: 'vest',
+    bottomStyle: 'trousers',
+    sleeveLength: 'rolled',
+    bodyBuild: 'broad',
+    facialHair: 'neat-beard',
+    topColor: '#464F5C',
+    shirtColor: '#F1F3F5',
+    accentColor: '#232A34',
+    pantsColor: '#313742',
+    shoeColor: '#5B3B28',
+    beltColor: '#3F2A1D',
+    hasGlasses: false,
+    glassesColor: '#1E242D',
+    hasHeadset: false,
+    hasNecklace: false,
+    hasLanyard: true,
+  },
+  // Maya (Social Lounge Host) — dusty blush tailored blouse + rolled cuffs + pencil skirt + ponytail + necklace
+  'agent-hq-host-02': {
+    silhouette: 'feminine',
+    skinColor: '#E9BE9D',
+    hairColor: '#4F3223',
+    hairStyle: 'ponytail',
+    outfitStyle: 'blouse',
+    bottomStyle: 'skirt',
+    sleeveLength: 'rolled',
+    bodyBuild: 'slim',
+    facialHair: 'none',
+    topColor: '#D69B95',
+    shirtColor: '#D69B95',
+    accentColor: '#6E4730',
+    pantsColor: '#343B45',
+    shoeColor: '#2A2F38',
+    beltColor: '#6C452C',
+    lipColor: '#BA6B63',
+    hasGlasses: false,
+    glassesColor: '#1E242D',
+    hasHeadset: false,
+    hasNecklace: true,
+    hasLanyard: true,
+  },
+  // Sam (East Garden Host) — iconic Synty warm golden-camel blazer + cream shirt + burgundy tie + glasses + beard
+  'agent-hq-host-03': {
+    silhouette: 'masculine',
+    skinColor: '#E2B38E',
+    hairColor: '#9C723C',
+    hairStyle: 'quiff',
+    outfitStyle: 'blazer',
+    bottomStyle: 'trousers',
+    sleeveLength: 'long',
     bodyBuild: 'standard',
     facialHair: 'neat-beard',
-    topColor: '#166534',
-    accentColor: '#F8FAFC',
-    pantsColor: '#3F3F46',
-    shoeColor: '#6E472B',
-    hasGlasses: false,
+    topColor: '#BC8F4F',
+    shirtColor: '#F5F0E6',
+    accentColor: '#8B2E32',
+    pantsColor: '#2F343D',
+    shoeColor: '#623E26',
+    beltColor: '#4A2F1D',
+    hasGlasses: true,
+    glassesColor: '#1F242D',
+    hasHeadset: false,
+    hasNecklace: false,
     hasLanyard: true,
   },
 };
 
-const SKIN_PALETTE = ['#F5CEB0', '#EBC09E', '#D8A27A', '#BC815A', '#8F5B3C'];
-const HAIR_PALETTE = ['#1F1916', '#4A2E1B', '#7C4826', '#A86E34', '#C99646', '#334155'];
-const EYE_PALETTE = ['#4B3222', '#2E7D5B', '#3B6E8C', '#6B4C35', '#475569'];
-const HAIR_STYLES: HairStyle[] = ['quiff', 'bob', 'ponytail', 'curly', 'sidepart', 'longwave'];
-const OUTFIT_STYLES: OutfitStyle[] = ['blazer', 'hoodie', 'sweater', 'vest'];
+const SKIN_PALETTE = ['#F0C8AA', '#E7B996', '#D49E76', '#B57B56', '#8D5A3B'];
+const HAIR_PALETTE = ['#221B18', '#4A2F20', '#7D4E2B', '#A67A40', '#D4A857', '#4B5563'];
+const MASC_HAIR_STYLES: HairStyle[] = ['quiff', 'sidepart', 'curly'];
+const FEM_HAIR_STYLES: HairStyle[] = ['longwave', 'bob', 'ponytail'];
+const MASC_OUTFITS: OutfitStyle[] = ['blazer', 'vest', 'shirt-tie', 'sweater'];
+const FEM_OUTFITS: OutfitStyle[] = ['blazer', 'blouse', 'sweater'];
 const BODY_BUILDS: BodyBuild[] = ['slim', 'standard', 'broad'];
-const TOP_PALETTE = ['#1D4ED8', '#5B21B6', '#0F766E', '#C2410C', '#BE185D', '#15803D', '#3730A3'];
-const ACCENT_PALETTE = ['#F59E0B', '#38BDF8', '#F472B6', '#34D399', '#F8FAFC'];
-const PANTS_PALETTE = ['#1E293B', '#334155', '#3F3F46', '#292524'];
-const SHOE_PALETTE = ['#1E293B', '#5C3A21', '#E2E8F0', '#334155'];
+// Sophisticated desaturated Synty office palette
+const MASC_TOP_PALETTE = ['#3B4657', '#B88B4A', '#4B5563', '#2E4C52', '#6C3D3D', '#3E4C3E'];
+const FEM_TOP_PALETTE = ['#D69B95', '#424A59', '#9A6B8C', '#4D7C7B', '#EAE6DE', '#8B5E4B'];
+const ACCENT_PALETTE = ['#8B2E32', '#C27D38', '#2C4A5E', '#3A6B5C', '#374151'];
+const PANTS_PALETTE = ['#2A2F38', '#363D47', '#3E3A36', '#28313D'];
+const SHOE_PALETTE = ['#242830', '#5B3A24', '#3E3631', '#4A3222'];
 
 function hashString(str: string): number {
   let h = 2166136261;
@@ -166,54 +224,211 @@ function hashString(str: string): number {
 /**
  * Deterministic appearance generator ("Lively Agent Package").
  * Any future Hermes, Gemini, OpenRouter, or Python agent automatically receives
- * a distinct semi-realistic stylized character profile from its stable agent ID.
+ * a distinct Synty POLYGON-styled character profile from its stable agent ID.
  */
-export function getAppearanceForAgent(agent: Pick<Agent, 'id' | 'departmentId'>): CharacterAppearanceProfile {
+export function getAppearanceForAgent(
+  agent: Pick<Agent, 'id' | 'departmentId'>,
+): CharacterAppearanceProfile {
   const preset = PRESET_APPEARANCES[agent.id];
   if (preset) return preset;
 
   const h = hashString(agent.id);
-  const hairStyle = HAIR_STYLES[(h >> 6) % HAIR_STYLES.length];
-  const canHaveBeard = hairStyle === 'quiff' || hairStyle === 'sidepart' || hairStyle === 'curly';
+  const silhouette: CharacterSilhouette = h % 2 === 0 ? 'feminine' : 'masculine';
+  const hairStyle =
+    silhouette === 'feminine'
+      ? FEM_HAIR_STYLES[(h >> 3) % FEM_HAIR_STYLES.length]
+      : MASC_HAIR_STYLES[(h >> 3) % MASC_HAIR_STYLES.length];
+  const outfitStyle =
+    silhouette === 'feminine'
+      ? FEM_OUTFITS[(h >> 6) % FEM_OUTFITS.length]
+      : MASC_OUTFITS[(h >> 6) % MASC_OUTFITS.length];
+  const bottomStyle: BottomStyle =
+    silhouette === 'feminine' && (h >> 8) % 2 === 0 ? 'skirt' : 'trousers';
+  const sleeveLength: SleeveLength =
+    outfitStyle === 'vest'
+      ? 'rolled'
+      : outfitStyle === 'blouse' && (h >> 10) % 2 === 0
+        ? 'short'
+        : (h >> 10) % 3 === 0
+          ? 'rolled'
+          : 'long';
   const facialHair: FacialHair =
-    canHaveBeard && (h >> 19) % 3 === 0
-      ? (h >> 21) % 2 === 0
-        ? 'stubble'
+    silhouette === 'masculine' && (h >> 12) % 3 === 0
+      ? (h >> 14) % 2 === 0
+        ? 'mustache'
         : 'neat-beard'
       : 'none';
 
+  const topPalette = silhouette === 'feminine' ? FEM_TOP_PALETTE : MASC_TOP_PALETTE;
+
   return {
-    skinColor: SKIN_PALETTE[h % SKIN_PALETTE.length],
-    hairColor: HAIR_PALETTE[(h >> 3) % HAIR_PALETTE.length],
-    eyeColor: EYE_PALETTE[(h >> 5) % EYE_PALETTE.length],
+    silhouette,
+    skinColor: SKIN_PALETTE[(h >> 1) % SKIN_PALETTE.length],
+    hairColor: HAIR_PALETTE[(h >> 4) % HAIR_PALETTE.length],
     hairStyle,
-    outfitStyle: OUTFIT_STYLES[(h >> 9) % OUTFIT_STYLES.length],
-    bodyBuild: BODY_BUILDS[(h >> 11) % BODY_BUILDS.length],
+    outfitStyle,
+    bottomStyle,
+    sleeveLength,
+    bodyBuild:
+      silhouette === 'feminine'
+        ? (h >> 11) % 3 === 0
+          ? 'standard'
+          : 'slim'
+        : BODY_BUILDS[(h >> 11) % BODY_BUILDS.length],
     facialHair,
-    topColor: TOP_PALETTE[(h >> 12) % TOP_PALETTE.length],
-    accentColor: ACCENT_PALETTE[(h >> 15) % ACCENT_PALETTE.length],
-    pantsColor: PANTS_PALETTE[(h >> 18) % PANTS_PALETTE.length],
-    shoeColor: SHOE_PALETTE[(h >> 20) % SHOE_PALETTE.length],
-    hasGlasses: (h >> 22) % 3 === 0,
+    topColor: topPalette[(h >> 15) % topPalette.length],
+    shirtColor: '#F2F0EB',
+    accentColor: ACCENT_PALETTE[(h >> 18) % ACCENT_PALETTE.length],
+    pantsColor: PANTS_PALETTE[(h >> 20) % PANTS_PALETTE.length],
+    shoeColor: SHOE_PALETTE[(h >> 22) % SHOE_PALETTE.length],
+    beltColor: '#4E3424',
+    lipColor: silhouette === 'feminine' ? '#BE736B' : undefined,
+    hasGlasses: (h >> 24) % 3 === 0,
+    glassesColor: '#1E242D',
+    hasHeadset: false,
+    hasNecklace: silhouette === 'feminine' && (h >> 25) % 2 === 0,
     hasLanyard: true,
   };
 }
 
+/**
+ * Sharp executive CEO player avatar for Exploration Mode (Synty POLYGON tailored blazer & quiff).
+ */
 export const CEO_PLAYER_APPEARANCE: CharacterAppearanceProfile = {
-  skinColor: '#F0C4A2',
-  hairColor: '#251F1C',
-  eyeColor: '#3B5978',
+  silhouette: 'masculine',
+  skinColor: '#ECC1A0',
+  hairColor: '#2E221C',
   hairStyle: 'quiff',
   outfitStyle: 'blazer',
+  bottomStyle: 'trousers',
+  sleeveLength: 'long',
   bodyBuild: 'standard',
-  facialHair: 'stubble',
-  topColor: '#1E3A5F',
-  accentColor: '#D97706',
-  pantsColor: '#1E293B',
+  facialHair: 'none',
+  topColor: '#2B3B4E',
+  shirtColor: '#F6F7F9',
+  accentColor: '#C26D3A',
+  pantsColor: '#252B34',
   shoeColor: '#6B4226',
+  beltColor: '#4B2E1E',
   hasGlasses: false,
+  glassesColor: '#1E242D',
+  hasHeadset: false,
+  hasNecklace: false,
   hasLanyard: false,
 };
+
+/**
+ * Default social spots for ambient simulated HQ staff prior to Stage 5 autonomous roaming.
+ */
+export const AMBIENT_STAFF_SPOTS: Record<
+  string,
+  {
+    floor: FloorNumber;
+    position: [number, number, number];
+    rotationY: number;
+    anim: CharacterAnimation;
+  }
+> = {
+  'agent-hq-host-01': {
+    // Cafeteria coffee break near dining tables
+    floor: 0,
+    position: [15.2, 0, 9.6],
+    rotationY: -0.6,
+    anim: 'break',
+  },
+  'agent-hq-host-02': {
+    // Ground-floor Social Lounge chatting/laughing
+    floor: 0,
+    position: [15.4, 0, -8.8],
+    rotationY: 0.4,
+    anim: 'laughing',
+  },
+  'agent-hq-host-03': {
+    // Landscaped Willow East Garden waving by the promenade
+    floor: 0,
+    position: [26.4, 0, 4.5],
+    rotationY: -Math.PI / 2,
+    anim: 'waving',
+  },
+};
+
+export interface AgentWorldPose {
+  floor: FloorNumber;
+  position: [number, number, number];
+  rotationY: number;
+  baseAnim: CharacterAnimation;
+  isSeated: boolean;
+}
+
+/**
+ * Single source of truth for any agent's world pose & orientation (shared by 3D renderer and Close-Up camera).
+ */
+export function computeAgentWorldPose(
+  agent: Pick<Agent, 'id' | 'status' | 'workstationId'>,
+  workstations: Workstation[],
+  fallbackIndex = 0,
+): AgentWorldPose {
+  const ws = agent.workstationId
+    ? workstations.find((item) => item.id === agent.workstationId) ?? null
+    : null;
+
+  if (ws) {
+    const chairOffsetZ =
+      ws.kind === 'reception' ? 1.0 : ws.kind === 'executive' ? 1.05 : 0.84;
+    const sin = Math.sin(ws.rotationY);
+    const cos = Math.cos(ws.rotationY);
+    const wx = ws.position[0] + sin * chairOffsetZ;
+    const wz = ws.position[2] + cos * chairOffsetZ;
+    return {
+      floor: ws.floor,
+      position: [wx, getFloorY(ws.floor), wz],
+      rotationY: ws.rotationY + Math.PI,
+      baseAnim: mapAgentStatusToVisuals(agent.status, true).animation,
+      isSeated: true,
+    };
+  }
+
+  const spot = AMBIENT_STAFF_SPOTS[agent.id];
+  if (spot) {
+    return {
+      floor: spot.floor,
+      position: [spot.position[0], getFloorY(spot.floor), spot.position[2]],
+      rotationY: spot.rotationY,
+      baseAnim: spot.anim,
+      isSeated: false,
+    };
+  }
+
+  return {
+    floor: 0,
+    position: [-2.5 + (fallbackIndex % 4) * 1.6, 0, 1.5],
+    rotationY: 0,
+    baseAnim: mapAgentStatusToVisuals(agent.status, false).animation,
+    isSeated: false,
+  };
+}
+
+/**
+ * Computes a clean front 3/4 portrait camera position & lookAt target facing any agent.
+ */
+export function computeAgentPortraitCamera(pose: AgentWorldPose): {
+  position: [number, number, number];
+  lookAt: [number, number, number];
+} {
+  const [x, y, z] = pose.position;
+  // For seated characters, look cleanly around the side of desktop monitors to show full face & outfit!
+  const portraitAngle = pose.rotationY + (pose.isSeated ? 0.94 : 0.34);
+  const dist = pose.isSeated ? 2.28 : 2.55;
+  const camX = x + Math.sin(portraitAngle) * dist;
+  const camZ = z + Math.cos(portraitAngle) * dist;
+  const targetY = y + (pose.isSeated ? 0.96 : 1.15);
+  const camY = y + (pose.isSeated ? 1.84 : 1.72);
+
+  return {
+    position: [camX, camY, camZ],
+    lookAt: [x, targetY, z],
+  };
+}
 
 /**
  * Maps standardized observable agent statuses into default visual animation,
