@@ -57,6 +57,17 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   const desiredCamPosRef = useRef(new THREE.Vector3(0, getFloorY(initialFloor) + 6.8, 18.2));
 
   const playerFloorFromStore = useOfficeStore((s) => s.playerFloor);
+  const playerTeleportTarget = useOfficeStore((s) => s.playerTeleportTarget);
+
+  useEffect(() => {
+    if (!playerTeleportTarget) return;
+    stairBaseFloorRef.current = null;
+    positionRef.current.set(...playerTeleportTarget.position);
+    if (playerTeleportTarget.yaw !== undefined) {
+      facingAngleRef.current = playerTeleportTarget.yaw;
+    }
+  }, [playerTeleportTarget]);
+
   useEffect(() => {
     const targetY = getFloorY(playerFloorFromStore);
     if (

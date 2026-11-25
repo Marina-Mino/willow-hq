@@ -11,9 +11,10 @@ export interface BadgeTextureOptions {
 }
 
 /**
- * Generates and caches a crisp hi-DPI CanvasTexture for in-world 3D labels & signs.
- * Avoids mounting dozens of DOM portals inside WebGL, keeping FPS smooth,
- * z-ordering cleanly behind the React HUD, and eliminating React 19 portal races.
+ * Generates and caches crisp hi-DPI CanvasTextures for in-world 3D stickers & signs.
+ * - 'room' & 'agent' use adorable cream-white bubbly game sticker badges with colorful candy borders
+ *   and chunky drop lips (inspired by Adopt Me's cute rounded UI!)
+ * - 'sign' preserves the sleek dark-bronze & gold architectural canopy monument plaque.
  */
 export function getBadgeTexture(options: BadgeTextureOptions): THREE.CanvasTexture {
   const key = JSON.stringify(options);
@@ -21,8 +22,8 @@ export function getBadgeTexture(options: BadgeTextureOptions): THREE.CanvasTextu
   if (cached) return cached;
 
   const isSign = options.variant === 'sign';
-  const width = isSign ? 768 : 512;
-  const height = isSign ? 192 : 144;
+  const width = isSign ? 768 : 540;
+  const height = isSign ? 192 : 156;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -30,64 +31,102 @@ export function getBadgeTexture(options: BadgeTextureOptions): THREE.CanvasTextu
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    const r = isSign ? 26 : 24;
-    const pad = 10;
-    const w = width - pad * 2;
-    const h = height - pad * 2;
+    if (isSign) {
+      // Physical architectural WILLOW HEADQUARTERS monument sign on exterior canopy
+      const r = 24;
+      const pad = 10;
+      const w = width - pad * 2;
+      const h = height - pad * 2;
 
-    // Rounded background pill
-    ctx.beginPath();
-    ctx.roundRect(pad, pad, w, h, r);
-    ctx.fillStyle = options.selected
-      ? 'rgba(12, 74, 110, 0.96)'
-      : isSign
-        ? 'rgba(15, 23, 42, 0.95)'
-        : 'rgba(15, 23, 42, 0.88)';
-    ctx.fill();
-
-    // Crisp border
-    ctx.lineWidth = options.selected ? 6 : 3;
-    ctx.strokeStyle = options.selected
-      ? '#38BDF8'
-      : isSign
-        ? '#FBBF24'
-        : 'rgba(148, 163, 184, 0.45)';
-    ctx.stroke();
-
-    // Accent dot (non-sign)
-    if (!isSign) {
       ctx.beginPath();
-      ctx.arc(pad + 36, options.subtitle ? height * 0.39 : height * 0.5, 11, 0, Math.PI * 2);
+      ctx.roundRect(pad, pad, w, h, r);
+      ctx.fillStyle = 'rgba(28, 25, 23, 0.96)';
+      ctx.fill();
+
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#FBBF24';
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = '700 42px "Fredoka", ui-rounded, system-ui, sans-serif';
+      ctx.fillText(options.title, width / 2, options.subtitle ? height * 0.4 : height * 0.5, w - 48);
+
+      if (options.subtitle) {
+        ctx.fillStyle = '#E7D7C1';
+        ctx.font = '600 24px "Nunito", ui-rounded, system-ui, sans-serif';
+        ctx.fillText(options.subtitle, width / 2, height * 0.72, w - 48);
+      }
+    } else {
+      // Cute bubbly cream-white game sticker pill with thick colorful border & soft 3D lip!
+      const padX = 14;
+      const padY = 12;
+      const w = width - padX * 2;
+      const h = height - padY * 2 - 10;
+      const r = 34;
+
+      // Chunky playful bottom shadow lip
+      ctx.beginPath();
+      ctx.roundRect(padX, padY + 9, w, h, r);
+      ctx.fillStyle = options.selected ? '#1687CC' : 'rgba(94, 62, 38, 0.28)';
+      ctx.fill();
+
+      // Bright cream-white sticker body
+      ctx.beginPath();
+      ctx.roundRect(padX, padY, w, h, r);
+      ctx.fillStyle = options.selected ? '#FFF6DB' : '#FFFDF9';
+      ctx.fill();
+
+      // Thick joyful candy border
+      ctx.lineWidth = options.selected ? 9 : 7;
+      ctx.strokeStyle = options.selected ? '#2FB6FF' : options.accentColor;
+      ctx.stroke();
+
+      // Glossy top highlight strip
+      ctx.beginPath();
+      ctx.roundRect(padX + 18, padY + 9, w - 36, 14, 7);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.fill();
+
+      // Colorful chunky icon pill badge on the left
+      const badgeCx = padX + 52;
+      const badgeCy = padY + h / 2;
+      ctx.beginPath();
+      ctx.arc(badgeCx, badgeCy + 3, 24, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(badgeCx, badgeCy, 24, 0, Math.PI * 2);
       ctx.fillStyle = options.accentColor;
       ctx.fill();
-    }
 
-    // Title text
-    ctx.textAlign = isSign ? 'center' : 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = isSign ? '#FCD34D' : '#F8FAFC';
-    ctx.font = isSign
-      ? '700 42px system-ui, -apple-system, sans-serif'
-      : '700 32px system-ui, -apple-system, sans-serif';
-    ctx.fillText(
-      options.title,
-      isSign ? width / 2 : pad + 62,
-      options.subtitle ? height * 0.39 : height * 0.5,
-      w - (isSign ? 48 : 80),
-    );
+      // Tiny inner white gloss highlight dot on the badge
+      ctx.beginPath();
+      ctx.arc(badgeCx - 7, badgeCy - 7, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+      ctx.fill();
 
-    // Subtitle text
-    if (options.subtitle) {
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = isSign
-        ? '500 24px system-ui, -apple-system, sans-serif'
-        : '500 22px system-ui, -apple-system, sans-serif';
+      // Warm cocoa bold rounded title text (crisp & legible even at full-floor overview distance)
+      const textLeft = padX + 94;
+      const maxTextW = w - 114;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#3D2C24';
+      ctx.font = '700 44px "Fredoka", "Nunito", ui-rounded, system-ui, sans-serif';
       ctx.fillText(
-        options.subtitle,
-        isSign ? width / 2 : pad + 62,
-        height * 0.72,
-        w - (isSign ? 48 : 80),
+        options.title,
+        textLeft,
+        options.subtitle ? padY + h * 0.36 : padY + h * 0.52,
+        maxTextW,
       );
+
+      // Soft warm caramel subtitle
+      if (options.subtitle) {
+        ctx.fillStyle = '#7A6457';
+        ctx.font = '700 28px "Nunito", ui-rounded, system-ui, sans-serif';
+        ctx.fillText(options.subtitle, textLeft, padY + h * 0.74, maxTextW);
+      }
     }
   }
 

@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { OrbitControls } from '@react-three/drei';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { ComponentRef } from 'react';
+import * as THREE from 'three';
 import type { FloorViewMode } from '../../agents/types';
 import { useOfficeStore } from '../../hooks/useOfficeStore';
 import { getFloorY } from '../blueprint';
@@ -14,15 +15,29 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
   const cameraFocusTarget = useOfficeStore((s) => s.cameraFocusTarget);
 
+  const desiredPosRef = useRef(new THREE.Vector3(44, 34, 46));
+  const desiredLookRef = useRef(new THREE.Vector3(3, 4.5, 2));
+  const isGlidingRef = useRef(false);
+  const hasInitializedRef = useRef(false);
+
+  // Immediately yield camera glide whenever the user drags, pans, or scrolls manually
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    const onUserStart = () => {
+      isGlidingRef.current = false;
+    };
+    controls.addEventListener('start', onUserStart);
+    return () => {
+      controls.removeEventListener('start', onUserStart);
+    };
+  }, []);
+
   useEffect(() => {
     if (cameraFocusTarget) {
-      camera.position.set(...cameraFocusTarget.position);
-      if (controlsRef.current) {
-        controlsRef.current.target.set(...cameraFocusTarget.lookAt);
-        controlsRef.current.update();
-      } else {
-        camera.lookAt(...cameraFocusTarget.lookAt);
-      }
+      desiredPosRef.current.set(...cameraFocusTarget.position);
+      desiredLookRef.current.set(...cameraFocusTarget.lookAt);
+      isGlidingRef.current = true;
       return;
     }
 
@@ -33,14 +48,49 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
         ? [44, 34, 46]
         : [28, targetY + 28, 34];
 
-    camera.position.set(...camPos);
-    if (controlsRef.current) {
-      controlsRef.current.target.set(3, targetY, 2);
-      controlsRef.current.update();
+    desiredPosRef.current.set(...camPos);
+    desiredLookRef.current.set(3, targetY, 2);
+
+    // Snap cleanly on initial page load, then smoothly glide on every subsequent switch!
+    if (!hasInitializedRef.current) {
+      hasInitializedRef.current = true;
+      camera.position.copy(desiredPosRef.current);
+      if (controlsRef.current) {
+        controlsRef.current.target.copy(desiredLookRef.current);
+        controlsRef.current.update();
+      } else {
+        camera.lookAt(desiredLookRef.current);
+      }
+      isGlidingRef.current = false;
     } else {
-      camera.lookAt(3, targetY, 2);
+      isGlidingRef.current = true;
     }
   }, [activeFloorView, camera, cameraFocusTarget]);
+
+  useFrame((_, delta) => {
+    if (!isGlidingRef.current) return;
+    const controls = controlsRef.current;
+    const alpha = 1 - Math.exp(-Math.min(delta, 0.08) * 7.5);
+
+    camera.position.lerp(desiredPosRef.current, alpha);
+    if (controls) {
+      controls.target.lerp(desiredLookRef.current, alpha);
+      controls.update();
+    } else {
+      camera.lookAt(desiredLookRef.current);
+    }
+
+    const posDone = camera.position.distanceTo(desiredPosRef.current) < 0.08;
+    const lookDone = !controls || controls.target.distanceTo(desiredLookRef.current) < 0.08;
+    if (posDone && lookDone) {
+      camera.position.copy(desiredPosRef.current);
+      if (controls) {
+        controls.target.copy(desiredLookRef.current);
+        controls.update();
+      }
+      isGlidingRef.current = false;
+    }
+  });
 
   return (
     <OrbitControls

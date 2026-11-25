@@ -10,7 +10,11 @@ import type {
   Task,
   Workstation,
 } from '../agents/types';
-import { getFloorY } from '../office/blueprint';
+import {
+  NAVIGATION_WAYPOINTS,
+  getFloorY,
+  getRectDimensions,
+} from '../office/blueprint';
 import type { LightingMood } from '../office/atmosphere/GoldenSunsetAtmosphere';
 import type { CharacterAnimation } from '../office/characters/characterTypes';
 import { ambientAudioEngine } from '../office/simulation/ambientAudio';
@@ -23,10 +27,19 @@ export type SelectedTarget =
   | { type: 'room'; id: string }
   | null;
 
+export type ActiveHudDrawer = 'none' | 'places' | 'staff';
+
 export interface NearbyInteractable {
   type: 'agent' | 'workstation' | 'room';
   id: string;
   label: string;
+}
+
+export interface PlayerTeleportTarget {
+  floor: FloorNumber;
+  position: [number, number, number];
+  yaw?: number;
+  nonce: number;
 }
 
 interface OfficeState {
@@ -53,13 +66,18 @@ interface OfficeState {
   elevatorCurrentY: number;
   isPlayerNearElevator: boolean;
 
+  // Stage 6 cute game UI & navigation state
+  activeDrawer: ActiveHudDrawer;
   selectedTarget: SelectedTarget;
+  inspectorExpanded: boolean;
   nearbyInteractable: NearbyInteractable | null;
   showActivityPanel: boolean;
   cameraFocusTarget: {
     position: [number, number, number];
     lookAt: [number, number, number];
+    nonce: number;
   } | null;
+  playerTeleportTarget: PlayerTeleportTarget | null;
 
   initialize: (dataSource?: OfficeDataSource) => Promise<() => void>;
   setInteractionMode: (mode: InteractionMode) => void;
@@ -68,15 +86,19 @@ interface OfficeState {
   toggleRoomLabels: () => void;
   toggleLightingMood: () => void;
   toggleAmbientAudio: () => void;
+  setActiveDrawer: (drawer: ActiveHudDrawer) => void;
+  toggleDrawer: (drawer: Exclude<ActiveHudDrawer, 'none'>) => void;
+  setInspectorExpanded: (expanded: boolean) => void;
   setAgentPreviewAnimation: (agentId: string, animation: CharacterAnimation | null) => void;
   focusCameraOn: (position: [number, number, number], lookAt: [number, number, number]) => void;
+  jumpToRoom: (roomId: string) => void;
   callElevator: (floor: FloorNumber) => void;
   setElevatorCurrentY: (y: number) => void;
   setElevatorArrived: (floor: FloorNumber) => void;
   setPlayerNearElevator: (near: boolean) => void;
-  selectAgent: (agentId: string) => void;
-  selectWorkstation: (workstationId: string) => void;
-  selectRoom: (roomId: string) => void;
+  selectAgent: (agentId: string, expanded?: boolean) => void;
+  selectWorkstation: (workstationId: string, expanded?: boolean) => void;
+  selectRoom: (roomId: string, expanded?: boolean) => void;
   clearSelection: () => void;
   setNearbyInteractable: (target: NearbyInteractable | null) => void;
   toggleActivityPanel: () => void;
@@ -84,6 +106,7 @@ interface OfficeState {
 }
 
 const defaultDataSource = new SimulatedOfficeDataSource();
+let focusNonce = 0;
 
 export const useOfficeStore = create<OfficeState>((set, get) => ({
   departments: [],
@@ -108,10 +131,13 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   elevatorCurrentY: getFloorY(0),
   isPlayerNearElevator: false,
 
+  activeDrawer: 'none',
   selectedTarget: null,
+  inspectorExpanded: false,
   nearbyInteractable: null,
-  showActivityPanel: true,
+  showActivityPanel: false,
   cameraFocusTarget: null,
+  playerTeleportTarget: null,
 
   initialize: async (dataSource = defaultDataSource) => {
     set({ isLoading: true });
@@ -140,6 +166,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       nearbyInteractable: null,
       isPlayerNearElevator: false,
       cameraFocusTarget: null,
+      activeDrawer: 'none',
       activeFloorView: mode === 'exploration' ? state.playerFloor : state.activeFloorView,
     })),
 
@@ -167,6 +194,25 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       return { ambientAudioEnabled: next };
     }),
 
+  setActiveDrawer: (drawer) =>
+    set({
+      activeDrawer: drawer,
+      showActivityPanel: drawer === 'staff',
+      ...(drawer !== 'none' ? { inspectorExpanded: false } : {}),
+    }),
+
+  toggleDrawer: (drawer) =>
+    set((state) => {
+      const next: ActiveHudDrawer = state.activeDrawer === drawer ? 'none' : drawer;
+      return {
+        activeDrawer: next,
+        showActivityPanel: next === 'staff',
+        ...(next !== 'none' ? { inspectorExpanded: false } : {}),
+      };
+    }),
+
+  setInspectorExpanded: (expanded) => set({ inspectorExpanded: expanded }),
+
   setAgentPreviewAnimation: (agentId, animation) =>
     set((state) => ({
       animationOverrides: {
@@ -175,7 +221,56 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       },
     })),
 
-  focusCameraOn: (position, lookAt) => set({ cameraFocusTarget: { position, lookAt } }),
+  focusCameraOn: (position, lookAt) => {
+    focusNonce += 1;
+    set({ cameraFocusTarget: { position, lookAt, nonce: focusNonce } });
+  },
+
+  jumpToRoom: (roomId) => {
+    const state = get();
+    const room = state.rooms.find((r) => r.id === roomId);
+    if (!room) return;
+
+    const dims = getRectDimensions(room.bounds);
+    const floorY = getFloorY(room.floor);
+
+    if (state.interactionMode === 'exploration') {
+      // Find a furniture-safe waypoint inside this room (or cleanly near its door)
+      const wp = NAVIGATION_WAYPOINTS.find((w) => w.roomId === room.id);
+      const safePos: [number, number, number] = wp
+        ? [...wp.position]
+        : [dims.centerX, floorY, dims.centerZ];
+      focusNonce += 1;
+      set({
+        playerFloor: room.floor,
+        activeFloorView: room.floor,
+        activeDrawer: 'none',
+        showActivityPanel: false,
+        playerTeleportTarget: {
+          floor: room.floor,
+          position: safePos,
+          nonce: focusNonce,
+        },
+      });
+      return;
+    }
+
+    // Smooth cinematic bird's-eye framing right onto the chosen room!
+    const dist = Math.max(12, Math.min(20, Math.max(dims.width, dims.depth) * 1.12));
+    focusNonce += 1;
+    set({
+      activeFloorView: room.floor,
+      activeDrawer: 'none',
+      showActivityPanel: false,
+      selectedTarget: { type: 'room', id: room.id },
+      inspectorExpanded: false,
+      cameraFocusTarget: {
+        position: [dims.centerX + dist * 0.62, floorY + dist * 0.88, dims.centerZ + dist * 0.72],
+        lookAt: [dims.centerX, floorY + 0.6, dims.centerZ],
+        nonce: focusNonce,
+      },
+    });
+  },
 
   callElevator: (floor) => set({ elevatorTargetFloor: floor }),
 
@@ -197,14 +292,26 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     }
   },
 
-  selectAgent: (agentId) => set({ selectedTarget: { type: 'agent', id: agentId } }),
+  // Always opens compact mini-popup by default so accidental clicks never cover the screen!
+  selectAgent: (agentId, expanded = false) =>
+    set({
+      selectedTarget: { type: 'agent', id: agentId },
+      inspectorExpanded: expanded,
+    }),
 
-  selectWorkstation: (workstationId) =>
-    set({ selectedTarget: { type: 'workstation', id: workstationId } }),
+  selectWorkstation: (workstationId, expanded = false) =>
+    set({
+      selectedTarget: { type: 'workstation', id: workstationId },
+      inspectorExpanded: expanded,
+    }),
 
-  selectRoom: (roomId) => set({ selectedTarget: { type: 'room', id: roomId } }),
+  selectRoom: (roomId, expanded = false) =>
+    set({
+      selectedTarget: { type: 'room', id: roomId },
+      inspectorExpanded: expanded,
+    }),
 
-  clearSelection: () => set({ selectedTarget: null }),
+  clearSelection: () => set({ selectedTarget: null, inspectorExpanded: false }),
 
   setNearbyInteractable: (target) => {
     const current = get().nearbyInteractable;
@@ -218,8 +325,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     set({ nearbyInteractable: target });
   },
 
-  toggleActivityPanel: () =>
-    set((state) => ({ showActivityPanel: !state.showActivityPanel })),
+  toggleActivityPanel: () => get().toggleDrawer('staff'),
 
   applyEvent: (event) =>
     set((state) => {

@@ -1,17 +1,19 @@
 import {
-  Clock,
+  Camera,
+  ChevronDown,
+  ChevronUp,
   Cpu,
   DoorOpen,
   FlaskConical,
   Laptop,
   LayoutGrid,
-  ListTodo,
+  MapPin,
   Sparkles,
   User,
   X,
 } from 'lucide-react';
 import { useOfficeStore } from '../hooks/useOfficeStore';
-import { FLOOR_META, getRectDimensions } from '../office/blueprint';
+import { FLOOR_META, getFloorY, getRectDimensions } from '../office/blueprint';
 import {
   type CharacterAnimation,
   computeAgentPortraitCamera,
@@ -23,39 +25,40 @@ import {
 
 const PREVIEW_ANIMATIONS: Array<{ value: CharacterAnimation | null; label: string }> = [
   { value: null, label: 'Auto' },
-  { value: 'typing', label: 'Typing' },
   { value: 'waving', label: 'Wave' },
-  { value: 'talking', label: 'Talk' },
   { value: 'laughing', label: 'Laugh' },
-  { value: 'celebrating', label: 'Celebrate' },
+  { value: 'celebrating', label: 'Cheer' },
+  { value: 'break', label: 'Coffee' },
+  { value: 'talking', label: 'Talk' },
   { value: 'thinking', label: 'Think' },
-  { value: 'confused', label: 'Confused' },
-  { value: 'frustrated', label: 'Frustrated' },
+  { value: 'typing', label: 'Type' },
+  { value: 'confused', label: 'Huh?' },
+  { value: 'frustrated', label: 'Error' },
   { value: 'tired', label: 'Tired' },
-  { value: 'break', label: 'Coffee Break' },
   { value: 'walking', label: 'Walk' },
 ];
 
-function formatTime(isoString: string | null): string {
-  if (!isoString) return 'Never';
-  return new Date(isoString).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
+/**
+ * Anti-annoyance, Adopt-Me-inspired Inspector:
+ * 1. On ANY click (room, workstation, or staff), shows ONLY a tiny, adorable floating mini-pill
+ *    at bottom-center (~340px wide) with Name, 1-line status, Zoom, "Details", and red X!
+ *    Accidental clicks NEVER cover half the screen!
+ * 2. Clicking "Details" smoothly expands the full cute Adopt-Me card with tilted candy backing,
+ *    connections, emotes, and runtime details.
+ */
 export function InspectorPanel() {
   const selectedTarget = useOfficeStore((s) => s.selectedTarget);
+  const inspectorExpanded = useOfficeStore((s) => s.inspectorExpanded);
+  const setInspectorExpanded = useOfficeStore((s) => s.setInspectorExpanded);
   const clearSelection = useOfficeStore((s) => s.clearSelection);
   const agents = useOfficeStore((s) => s.agents);
   const rooms = useOfficeStore((s) => s.rooms);
   const workstations = useOfficeStore((s) => s.workstations);
   const departments = useOfficeStore((s) => s.departments);
-  const tasks = useOfficeStore((s) => s.tasks);
   const selectAgent = useOfficeStore((s) => s.selectAgent);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
   const selectRoom = useOfficeStore((s) => s.selectRoom);
+  const jumpToRoom = useOfficeStore((s) => s.jumpToRoom);
   const animationOverrides = useOfficeStore((s) => s.animationOverrides);
   const setAgentPreviewAnimation = useOfficeStore((s) => s.setAgentPreviewAnimation);
   const setActiveFloorView = useOfficeStore((s) => s.setActiveFloorView);
@@ -64,6 +67,9 @@ export function InspectorPanel() {
 
   if (!selectedTarget) return null;
 
+  // =========================================================================
+  // 1. ROOM SELECTION
+  // =========================================================================
   if (selectedTarget.type === 'room') {
     const room = rooms.find((item) => item.id === selectedTarget.id);
     if (!room) return null;
@@ -72,393 +78,524 @@ export function InspectorPanel() {
     const roomWorkstations = workstations.filter((ws) => ws.roomId === room.id);
     const floorInfo = FLOOR_META[room.floor];
 
-    return (
-      <aside className="fixed right-4 top-22 z-20 flex max-h-[calc(100vh-7rem)] w-88 flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900/92 text-slate-100 shadow-2xl backdrop-blur-md">
-        <div className="flex items-start justify-between border-b border-slate-800 px-4 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-white"
-              style={{ backgroundColor: `${room.accentColor}33`, color: room.accentColor }}
-            >
-              <LayoutGrid className="h-5 w-5" />
+    if (!inspectorExpanded) {
+      return (
+        <aside className="animate-game-pop fixed bottom-14 left-1/2 z-20 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-[22px] border-[3.5px] bg-[#FFFDF9] px-3 py-2 shadow-[0_5px_0_rgba(90,56,32,0.22),0_12px_24px_rgba(45,29,16,0.18)]"
+          style={{ borderColor: room.accentColor }}
+        >
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-white shadow-xs"
+            style={{ backgroundColor: room.accentColor }}
+          >
+            <LayoutGrid className="h-4.5 w-4.5" strokeWidth={2.5} />
+          </div>
+          <div className="min-w-0 pr-1">
+            <div className="truncate font-display text-sm font-bold text-[#3D2C24]">
+              {room.shortLabel}
             </div>
-            <div>
-              <h2 className="text-sm font-semibold text-white">{room.name}</h2>
-              <p className="text-xs text-slate-400">{floorInfo.label}</p>
+            <div className="truncate text-[11px] font-bold text-[#8A7465]">
+              F{room.floor + 1} · {dims.area} m²
+              {room.expansionCapacity > 0 ? ` · ${room.expansionCapacity} agent slots` : ''}
             </div>
           </div>
           <button
             type="button"
-            onClick={clearSelection}
-            className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-            aria-label="Close inspector"
+            onClick={() => jumpToRoom(room.id)}
+            className="game-btn game-btn-sky px-2.5 py-1.5 text-xs"
           >
-            <X className="h-4 w-4" />
+            <MapPin className="h-3.5 w-3.5" />
+            Zoom
           </button>
-        </div>
+          <button
+            type="button"
+            onClick={() => setInspectorExpanded(true)}
+            className="game-btn game-btn-honey px-2.5 py-1.5 text-xs"
+          >
+            Details
+            <ChevronUp className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={clearSelection}
+            aria-label="Close popup"
+            className="game-btn game-btn-red h-8 w-8 p-0"
+          >
+            <X className="h-4 w-4" strokeWidth={3} />
+          </button>
+        </aside>
+      );
+    }
 
-        <div className="space-y-3.5 overflow-y-auto p-4 text-xs">
-          {room.reservedForFutureAgents && (
-            <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-2.5 text-emerald-200">
-              <strong>Ready for Future AI Agents:</strong> Kept empty initially so Hermes,
-              Gemini, OpenRouter, and Python workers can move right in.
-            </div>
-          )}
-
-          <p className="leading-relaxed text-slate-300">{room.description}</p>
-
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 text-center">
-              <div className="text-[10px] uppercase text-slate-400">Size</div>
-              <div className="mt-0.5 font-semibold text-white">
-                {dims.width}×{dims.depth}m
+    return (
+      <aside className="animate-game-pop fixed bottom-14 left-4 z-20 w-[336px] max-w-[92vw]">
+        <div
+          className="game-backing"
+          style={{ backgroundColor: room.accentColor, opacity: 0.72 }}
+        />
+        <div
+          className="game-panel flex max-h-[68vh] flex-col overflow-hidden"
+          style={{ borderColor: room.accentColor }}
+        >
+          <div className="flex items-center justify-between gap-2 bg-[#FFF6E9] px-3.5 py-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <div
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
+                style={{ backgroundColor: room.accentColor }}
+              >
+                <LayoutGrid className="h-4 w-4" strokeWidth={2.5} />
+              </div>
+              <div className="min-w-0">
+                <h2 className="truncate font-display text-sm font-bold text-[#3D2C24]">
+                  {room.name}
+                </h2>
+                <p className="text-[10px] font-extrabold text-[#8A7465]">{floorInfo.label}</p>
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 text-center">
-              <div className="text-[10px] uppercase text-slate-400">Area</div>
-              <div className="mt-0.5 font-semibold text-white">{dims.area} m²</div>
-            </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 text-center">
-              <div className="text-[10px] uppercase text-slate-400">Agent Cap.</div>
-              <div className="mt-0.5 font-semibold text-sky-300">
-                {room.expansionCapacity}
-              </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setInspectorExpanded(false)}
+                title="Collapse to compact pill"
+                className="game-btn game-btn-cream h-7.5 w-7.5 p-0"
+              >
+                <ChevronDown className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={clearSelection}
+                aria-label="Close room details"
+                className="game-btn game-btn-red h-7.5 w-7.5 p-0"
+              >
+                <X className="h-4 w-4" strokeWidth={3} />
+              </button>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-            <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-slate-200">
-              <DoorOpen className="h-3.5 w-3.5 text-emerald-400" />
-              Connections ({room.doors.length})
+          <div className="game-scroll space-y-3 overflow-y-auto p-3.5 text-xs">
+            {room.reservedForFutureAgents && (
+              <div className="rounded-2xl border-2 border-[#B7ECCB] bg-[#ECFDF3] p-2.5 text-[11px] font-bold text-[#146B3A]">
+                Ready for future Hermes, Gemini, OpenRouter, or Python AI agents!
+              </div>
+            )}
+
+            <p className="font-semibold leading-relaxed text-[#5C493E]">{room.description}</p>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-2xl border-2 border-[#F0E2D0] bg-[#FFFBF4] p-2 text-center">
+                <div className="text-[10px] font-extrabold uppercase text-[#9A8170]">Size</div>
+                <div className="font-display text-sm font-bold text-[#3D2C24]">
+                  {dims.width}×{dims.depth}m
+                </div>
+              </div>
+              <div className="rounded-2xl border-2 border-[#F0E2D0] bg-[#FFFBF4] p-2 text-center">
+                <div className="text-[10px] font-extrabold uppercase text-[#9A8170]">Area</div>
+                <div className="font-display text-sm font-bold text-[#3D2C24]">{dims.area} m²</div>
+              </div>
+              <div className="rounded-2xl border-2 border-[#CBEAFF] bg-[#F0F9FF] p-2 text-center">
+                <div className="text-[10px] font-extrabold uppercase text-[#2482BA]">Slots</div>
+                <div className="font-display text-sm font-bold text-[#126699]">
+                  {room.expansionCapacity}
+                </div>
+              </div>
             </div>
-            <ul className="space-y-1 text-[11px] text-slate-300">
-              {room.doors.map((door, idx) => {
-                const targetRoom = rooms.find((r) => r.id === door.connectsTo);
-                return (
-                  <li key={idx} className="flex items-center justify-between">
-                    <span className="capitalize">
-                      {door.side} ({door.width}m {door.kind})
-                    </span>
-                    {targetRoom && (
+
+            <button
+              type="button"
+              onClick={() => jumpToRoom(room.id)}
+              className="game-btn game-btn-sky w-full py-2 text-xs"
+            >
+              <MapPin className="h-4 w-4" />
+              Focus This Room
+            </button>
+
+            {room.doors.length > 0 && (
+              <div>
+                <div className="mb-1.5 flex items-center gap-1 font-display text-xs font-bold text-[#5C493E]">
+                  <DoorOpen className="h-3.5 w-3.5 text-[#24BD66]" />
+                  Connected Rooms
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {room.doors.map((door, idx) => {
+                    const targetRoom = rooms.find((r) => r.id === door.connectsTo);
+                    if (!targetRoom) return null;
+                    return (
                       <button
+                        key={idx}
                         type="button"
-                        onClick={() => selectRoom(targetRoom.id)}
-                        className="cursor-pointer text-sky-400 hover:underline"
+                        onClick={() => selectRoom(targetRoom.id, true)}
+                        className="game-btn game-btn-cream px-2.5 py-1 text-[11px]"
                       >
                         → {targetRoom.shortLabel}
                       </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
-          {roomWorkstations.length > 0 && (
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-slate-200">
-                <Laptop className="h-3.5 w-3.5 text-sky-400" />
-                Starter Workstations ({roomWorkstations.length})
+            {roomWorkstations.length > 0 && (
+              <div>
+                <div className="mb-1.5 flex items-center gap-1 font-display text-xs font-bold text-[#5C493E]">
+                  <Laptop className="h-3.5 w-3.5 text-[#24A8F5]" />
+                  Starter Desks ({roomWorkstations.length})
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {roomWorkstations.map((ws) => (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      onClick={() => selectWorkstation(ws.id, true)}
+                      className="game-btn game-btn-cream px-2.5 py-1 text-[11px]"
+                    >
+                      {ws.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="space-y-1.5">
-                {roomWorkstations.map((ws) => (
-                  <button
-                    key={ws.id}
-                    type="button"
-                    onClick={() => selectWorkstation(ws.id)}
-                    className="flex w-full cursor-pointer items-center justify-between rounded-lg bg-slate-900/90 px-2.5 py-1.5 text-left text-[11px] text-slate-200 hover:bg-slate-800"
-                  >
-                    <span>{ws.label}</span>
-                    <span className="text-[10px] text-sky-400">View →</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </aside>
     );
   }
 
+  // =========================================================================
+  // 2. AGENT / STAFF SELECTION
+  // =========================================================================
   if (selectedTarget.type === 'agent') {
     const agent = agents.find((item) => item.id === selectedTarget.id);
     if (!agent) return null;
 
     const department = departments.find((d) => d.id === agent.departmentId);
-    const workstation = workstations.find((w) => w.id === agent.workstationId);
-    const currentTask = tasks.find((t) => t.id === agent.currentTaskId) ?? null;
-    const recentTasks = tasks.filter(
-      (t) => t.assignedAgentId === agent.id && t.id !== agent.currentTaskId,
-    );
+    const workstation = workstations.find((ws) => ws.id === agent.workstationId);
+    const liveActivity =
+      getLiveSimState(agent.id)?.activityLabel ?? agent.observableActivity ?? agent.status;
 
-    return (
-      <aside className="fixed right-4 top-22 z-20 flex max-h-[calc(100vh-7rem)] w-88 flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900/92 text-slate-100 shadow-2xl backdrop-blur-md">
-        <div className="flex items-start justify-between border-b border-slate-800 px-4 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300">
-              <User className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-white">{agent.displayName}</h2>
-              <p className="text-xs text-slate-400">{agent.role}</p>
-            </div>
+    const handleZoomCloseUp = () => {
+      setInteractionMode('management');
+      const agentIndex = agents.findIndex((item) => item.id === agent.id);
+      const pose = getLiveAgentPose(agent, workstations, Math.max(0, agentIndex));
+      setActiveFloorView(pose.floor);
+      const portrait = computeAgentPortraitCamera(pose);
+      focusCameraOn(portrait.position, portrait.lookAt);
+    };
+
+    if (!inspectorExpanded) {
+      return (
+        <aside className="animate-game-pop fixed bottom-14 left-1/2 z-20 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-[22px] border-[3.5px] border-[#FF6B9D] bg-[#FFFDF9] px-3 py-2 shadow-[0_5px_0_rgba(196,62,114,0.28),0_12px_24px_rgba(45,29,16,0.18)]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#FF7AA5] to-[#FF5488] text-white">
+            <User className="h-4.5 w-4.5" strokeWidth={2.5} />
           </div>
+          <div className="min-w-0 pr-1">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate font-display text-sm font-bold text-[#3D2C24]">
+                {agent.displayName.replace('HQ Staff — ', '')}
+              </span>
+              {agent.isSimulated && (
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-display text-[9px] font-bold text-amber-700">
+                  SIM
+                </span>
+              )}
+            </div>
+            <div className="truncate text-[11px] font-bold text-[#8A7465]">{liveActivity}</div>
+          </div>
+          <button
+            type="button"
+            onClick={handleZoomCloseUp}
+            className="game-btn game-btn-sky px-2.5 py-1.5 text-xs"
+          >
+            <Camera className="h-3.5 w-3.5" />
+            Zoom
+          </button>
+          <button
+            type="button"
+            onClick={() => setInspectorExpanded(true)}
+            className="game-btn game-btn-honey px-2.5 py-1.5 text-xs"
+          >
+            Details
+            <ChevronUp className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={clearSelection}
-            className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-            aria-label="Close inspector"
+            aria-label="Close staff popup"
+            className="game-btn game-btn-red h-8 w-8 p-0"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={3} />
           </button>
-        </div>
+        </aside>
+      );
+    }
 
-        <div className="space-y-4 overflow-y-auto p-4 text-xs">
-          {agent.isSimulated && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-2.5 text-amber-200">
-              <FlaskConical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
-              <span>
-                <strong>Simulated Employee:</strong> Not connected to Hermes, Gemini, or
-                OpenRouter yet.
-              </span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                Observable Status
+    return (
+      <aside className="animate-game-pop fixed bottom-14 left-4 z-20 w-[344px] max-w-[92vw]">
+        <div className="game-backing bg-gradient-to-br from-[#FF85B3] to-[#FF5C8A]" />
+        <div className="game-panel game-panel-pink flex max-h-[70vh] flex-col overflow-hidden">
+          <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-[#FFE5F0] to-[#FFD4E6] px-3.5 py-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#FF7AA5] to-[#FF5488] text-white">
+                <User className="h-4.5 w-4.5" strokeWidth={2.5} />
               </div>
-              <div className="mt-1 flex items-center gap-1.5 font-semibold text-white capitalize">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    agent.status === 'working' ? 'bg-emerald-400' : 'bg-amber-400'
-                  }`}
-                />
-                {getLiveSimState(agent.id)?.activityLabel ?? agent.observableActivity ?? agent.status}
+              <div className="min-w-0">
+                <h2 className="truncate font-display text-sm font-bold text-[#A81E52]">
+                  {agent.displayName}
+                </h2>
+                <p className="truncate text-[10px] font-extrabold text-[#9C526D]">{agent.role}</p>
               </div>
             </div>
-
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                Department
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 font-semibold text-white">
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: department?.accentColor ?? '#38BDF8' }}
-                />
-                {department?.name ?? agent.departmentId}
-              </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setInspectorExpanded(false)}
+                title="Collapse to mini pill"
+                className="game-btn game-btn-cream h-7.5 w-7.5 p-0"
+              >
+                <ChevronDown className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={clearSelection}
+                aria-label="Close details"
+                className="game-btn game-btn-red h-7.5 w-7.5 p-0"
+              >
+                <X className="h-4 w-4" strokeWidth={3} />
+              </button>
             </div>
           </div>
 
-          <p className="leading-relaxed text-slate-300">{agent.description}</p>
-
-          <button
-            type="button"
-            onClick={() => {
-              setInteractionMode('management');
-              const agentIndex = agents.findIndex((item) => item.id === agent.id);
-              const pose = getLiveAgentPose(agent, workstations, Math.max(0, agentIndex));
-              setActiveFloorView(pose.floor);
-              const portrait = computeAgentPortraitCamera(pose);
-              focusCameraOn(portrait.position, portrait.lookAt);
-            }}
-            className="w-full cursor-pointer rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 text-center font-semibold text-sky-300 transition hover:bg-sky-500/25"
-          >
-            Focus Camera Close-Up
-          </button>
-
-          {/* Interactive Animation & Emote Preview (Lively Agent Package) */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-            <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-slate-200">
-              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-              Animation & Emote Preview
-            </div>
-            <p className="mb-2 text-[10px] leading-snug text-slate-400">
-              Visual game animations & UI feedback (not real AI internal emotions).
-            </p>
-            <div className="flex flex-wrap gap-1">
-              {PREVIEW_ANIMATIONS.map((opt) => {
-                const current = animationOverrides[agent.id] ?? null;
-                const active = current === opt.value;
-                return (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    onClick={() => setAgentPreviewAnimation(agent.id, opt.value)}
-                    className={`cursor-pointer rounded-md px-2 py-1 text-[10px] font-medium transition ${
-                      active
-                        ? 'bg-sky-500 text-slate-950'
-                        : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700 hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-            <div className="mb-2 flex items-center gap-1.5 font-semibold text-slate-200">
-              <Cpu className="h-3.5 w-3.5 text-sky-400" />
-              Runtime & Model Separation
-            </div>
-            <dl className="space-y-1.5 text-[11px]">
-              <div className="flex justify-between">
-                <dt className="text-slate-400">Runtime</dt>
-                <dd className="font-mono text-slate-200">{agent.runtimeType}</dd>
+          <div className="game-scroll space-y-3 overflow-y-auto p-3.5 text-xs">
+            {agent.isSimulated && (
+              <div className="flex items-center gap-2 rounded-2xl border-2 border-amber-200 bg-amber-50 p-2 text-[11px] font-bold text-amber-800">
+                <FlaskConical className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>Simulated HQ Staff — not connected to live external AI yet.</span>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-slate-400">Model Provider</dt>
-                <dd className="text-slate-400">
-                  {agent.modelProvider ?? 'Unassigned'}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-slate-400">Last Heartbeat</dt>
-                <dd className="font-mono text-slate-300">
-                  {formatTime(agent.lastHeartbeatAt)}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-            <div className="mb-2 flex items-center gap-1.5 font-semibold text-slate-200">
-              <ListTodo className="h-3.5 w-3.5 text-emerald-400" />
-              Current Assignment
-            </div>
-            {currentTask ? (
-              <div className="space-y-1.5">
-                <div className="font-medium text-white">{currentTask.title}</div>
-                <p className="text-[11px] leading-relaxed text-slate-400">
-                  {currentTask.description}
-                </p>
-              </div>
-            ) : (
-              <p className="text-[11px] text-slate-400">No active task assigned.</p>
             )}
-          </div>
 
-          {recentTasks.length > 0 && (
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="mb-1 flex items-center gap-1.5 font-semibold text-slate-200">
-                <Clock className="h-3.5 w-3.5 text-slate-400" />
-                Recent Task
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-2xl border-2 border-[#F0E2D0] bg-[#FFFBF4] p-2">
+                <div className="text-[10px] font-extrabold uppercase text-[#9A8170]">Activity</div>
+                <div className="mt-0.5 font-display text-xs font-bold text-[#3D2C24]">
+                  {liveActivity}
+                </div>
               </div>
-              <div className="text-[11px] font-medium text-slate-200">
-                {recentTasks[0].title}
+              <div className="rounded-2xl border-2 border-[#F0E2D0] bg-[#FFFBF4] p-2">
+                <div className="text-[10px] font-extrabold uppercase text-[#9A8170]">Area</div>
+                <div className="mt-0.5 truncate font-display text-xs font-bold text-[#3D2C24]">
+                  {department?.name ?? agent.departmentId}
+                </div>
               </div>
             </div>
-          )}
 
-          {workstation && (
             <button
               type="button"
-              onClick={() => selectWorkstation(workstation.id)}
-              className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-left transition hover:border-sky-500/50"
+              onClick={handleZoomCloseUp}
+              className="game-btn game-btn-sky w-full py-2 text-xs"
             >
-              <span className="flex items-center gap-2 font-medium text-slate-200">
-                <Laptop className="h-3.5 w-3.5 text-sky-400" />
-                {workstation.label}
-              </span>
-              <span className="text-[11px] text-sky-400">Desk →</span>
+              <Camera className="h-4 w-4" />
+              Focus Camera Close-Up
             </button>
-          )}
+
+            <div>
+              <div className="mb-1.5 flex items-center gap-1.5 font-display text-xs font-bold text-[#5C493E]">
+                <Sparkles className="h-3.5 w-3.5 text-[#FF9519]" />
+                Emotes &amp; Animations
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {PREVIEW_ANIMATIONS.map((opt) => {
+                  const active = (animationOverrides[agent.id] ?? null) === opt.value;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setAgentPreviewAnimation(agent.id, opt.value)}
+                      className={`game-btn px-2.5 py-1 text-[11px] ${
+                        active ? 'game-btn-coral' : 'game-btn-cream'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-2xl border-2 border-[#F0E2D0] bg-[#FFFBF4] px-3 py-2 text-[11px] font-bold text-[#7A6457]">
+              <span className="flex items-center gap-1.5">
+                <Cpu className="h-3.5 w-3.5 text-[#24A8F5]" />
+                Runtime: <strong className="text-[#3D2C24]">{agent.runtimeType}</strong>
+              </span>
+              <span>Provider: {agent.modelProvider ?? 'Unassigned'}</span>
+            </div>
+
+            {workstation && (
+              <button
+                type="button"
+                onClick={() => selectWorkstation(workstation.id, true)}
+                className="game-btn game-btn-cream w-full justify-between px-3 py-2 text-xs"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Laptop className="h-3.5 w-3.5 text-[#24A8F5]" />
+                  {workstation.label}
+                </span>
+                <span className="text-[#1687CC]">Desk →</span>
+              </button>
+            )}
+          </div>
         </div>
       </aside>
     );
   }
 
-  // Workstation Inspector
-  const workstation = workstations.find((item) => item.id === selectedTarget.id);
-  if (!workstation) return null;
+  // =========================================================================
+  // 3. WORKSTATION SELECTION
+  // =========================================================================
+  const ws = workstations.find((item) => item.id === selectedTarget.id);
+  if (!ws) return null;
 
-  const room = rooms.find((r) => r.id === workstation.roomId);
-  const assignedAgent = agents.find((a) => a.id === workstation.assignedAgentId) ?? null;
-  const currentTask = assignedAgent
-    ? tasks.find((t) => t.id === assignedAgent.currentTaskId) ?? null
-    : null;
+  const parentRoom = rooms.find((r) => r.id === ws.roomId);
+  const assignedAgent = agents.find((a) => a.id === ws.assignedAgentId);
 
-  return (
-    <aside className="fixed right-4 top-22 z-20 flex w-88 flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900/92 text-slate-100 shadow-2xl backdrop-blur-md">
-      <div className="flex items-start justify-between border-b border-slate-800 px-4 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-300">
-            <Laptop className="h-5 w-5" />
+  const zoomToDesk = () => {
+    setInteractionMode('management');
+    setActiveFloorView(ws.floor);
+    const y = getFloorY(ws.floor);
+    focusCameraOn(
+      [ws.position[0] + 4.4, y + 4.4, ws.position[2] + 4.8],
+      [ws.position[0], y + 0.8, ws.position[2]],
+    );
+  };
+
+  if (!inspectorExpanded) {
+    return (
+      <aside className="animate-game-pop fixed bottom-14 left-1/2 z-20 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-[22px] border-[3.5px] border-[#38BDF8] bg-[#FFFDF9] px-3 py-2 shadow-[0_5px_0_rgba(22,135,204,0.28),0_12px_24px_rgba(45,29,16,0.18)]">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#52C6FF] to-[#24A8F5] text-white">
+          <Laptop className="h-4.5 w-4.5" strokeWidth={2.5} />
+        </div>
+        <div className="min-w-0 pr-1">
+          <div className="truncate font-display text-sm font-bold text-[#3D2C24]">
+            {ws.label}
           </div>
-          <div>
-            <h2 className="text-sm font-semibold text-white">{workstation.label}</h2>
-            <p className="text-xs text-slate-400">
-              {FLOOR_META[workstation.floor].shortLabel} · {room?.shortLabel ?? workstation.roomId}
-            </p>
+          <div className="truncate text-[11px] font-bold text-[#8A7465]">
+            {assignedAgent
+              ? assignedAgent.displayName
+              : `${parentRoom?.shortLabel ?? `F${ws.floor + 1}`} · Open for AI agent`}
           </div>
         </div>
         <button
           type="button"
-          onClick={clearSelection}
-          className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-          aria-label="Close inspector"
+          onClick={zoomToDesk}
+          className="game-btn game-btn-sky px-2.5 py-1.5 text-xs"
         >
-          <X className="h-4 w-4" />
+          <Camera className="h-3.5 w-3.5" />
+          Zoom
         </button>
-      </div>
+        <button
+          type="button"
+          onClick={() => setInspectorExpanded(true)}
+          className="game-btn game-btn-honey px-2.5 py-1.5 text-xs"
+        >
+          Details
+          <ChevronUp className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={clearSelection}
+          aria-label="Close desk popup"
+          className="game-btn game-btn-red h-8 w-8 p-0"
+        >
+          <X className="h-4 w-4" strokeWidth={3} />
+        </button>
+      </aside>
+    );
+  }
 
-      <div className="space-y-3 p-4 text-xs">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">
-            Assigned Employee
-          </div>
-          {assignedAgent ? (
-            <div className="mt-2 flex items-center justify-between">
-              <div>
-                <div className="font-semibold text-white">{assignedAgent.displayName}</div>
-                <div className="text-[11px] text-slate-400">
-                  {assignedAgent.observableActivity ?? assignedAgent.status} · Simulated
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => selectAgent(assignedAgent.id)}
-                className="cursor-pointer rounded-lg bg-sky-500/20 px-2.5 py-1.5 text-[11px] font-medium text-sky-300 hover:bg-sky-500/30"
-              >
-                Open Profile
-              </button>
+  return (
+    <aside className="animate-game-pop fixed bottom-14 left-4 z-20 w-[332px] max-w-[92vw]">
+      <div className="game-backing bg-gradient-to-br from-[#6BCBFF] to-[#24A8F5]" />
+      <div className="game-panel game-panel-sky overflow-hidden">
+        <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-[#E6F6FF] to-[#D4EEFF] px-3.5 py-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#52C6FF] to-[#24A8F5] text-white">
+              <Laptop className="h-4 w-4" strokeWidth={2.5} />
             </div>
-          ) : (
-            <p className="mt-1 text-emerald-300">
-              Available workstation slot — ready for future AI agent assignment.
-            </p>
-          )}
+            <div className="min-w-0">
+              <h2 className="truncate font-display text-sm font-bold text-[#0F5E94]">
+                {ws.label}
+              </h2>
+              <p className="truncate text-[10px] font-extrabold text-[#4B7FA3]">
+                {parentRoom?.name ?? `Floor ${ws.floor + 1}`}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setInspectorExpanded(false)}
+              title="Collapse to mini pill"
+              className="game-btn game-btn-cream h-7.5 w-7.5 p-0"
+            >
+              <ChevronDown className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={clearSelection}
+              aria-label="Close desk details"
+              className="game-btn game-btn-red h-7.5 w-7.5 p-0"
+            >
+              <X className="h-4 w-4" strokeWidth={3} />
+            </button>
+          </div>
         </div>
 
-        {room && (
+        <div className="space-y-3 p-3.5 text-xs">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-2xl border-2 border-[#F0E2D0] bg-[#FFFBF4] p-2">
+              <div className="text-[10px] font-extrabold uppercase text-[#9A8170]">Type</div>
+              <div className="font-display text-xs font-bold capitalize text-[#3D2C24]">
+                {ws.kind} Desk
+              </div>
+            </div>
+            <div className="rounded-2xl border-2 border-[#F0E2D0] bg-[#FFFBF4] p-2">
+              <div className="text-[10px] font-extrabold uppercase text-[#9A8170]">Status</div>
+              <div className="font-display text-xs font-bold text-[#1D9A53]">
+                {assignedAgent ? 'Assigned' : 'Available'}
+              </div>
+            </div>
+          </div>
+
           <button
             type="button"
-            onClick={() => selectRoom(room.id)}
-            className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-left hover:border-sky-500/50"
+            onClick={zoomToDesk}
+            className="game-btn game-btn-sky w-full py-2 text-xs"
           >
-            <span className="font-medium text-slate-200">{room.name}</span>
-            <span className="text-[11px] text-sky-400">Inspect room →</span>
+            <Camera className="h-4 w-4" />
+            Zoom to Workstation
           </button>
-        )}
 
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">
-            Active Task at Desk
-          </div>
-          {currentTask ? (
-            <div className="mt-1.5 space-y-1">
-              <div className="font-medium text-white">{currentTask.title}</div>
-              <p className="text-[11px] text-slate-400">{currentTask.description}</p>
-            </div>
+          {assignedAgent ? (
+            <button
+              type="button"
+              onClick={() => selectAgent(assignedAgent.id, true)}
+              className="game-btn game-btn-coral w-full justify-between px-3 py-2 text-xs"
+            >
+              <span>Assigned: {assignedAgent.displayName}</span>
+              <span>View →</span>
+            </button>
           ) : (
-            <p className="mt-1.5 text-[11px] text-slate-400">
-              No active task at this workstation.
-            </p>
+            <div className="rounded-2xl border-2 border-[#B7ECCB] bg-[#ECFDF3] p-2.5 text-[11px] font-bold text-[#146B3A]">
+              Open starter desk ready for future Hermes, Gemini, OpenRouter, or Python agents!
+            </div>
+          )}
+
+          {parentRoom && (
+            <button
+              type="button"
+              onClick={() => selectRoom(parentRoom.id, true)}
+              className="game-btn game-btn-cream w-full justify-between px-3 py-2 text-xs"
+            >
+              <span>Room: {parentRoom.shortLabel}</span>
+              <span className="text-[#1687CC]">Room →</span>
+            </button>
           )}
         </div>
       </div>

@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { ActivityPanel } from './dashboard/ActivityPanel';
 import { ControlsHint } from './dashboard/ControlsHint';
 import { InspectorPanel } from './dashboard/InspectorPanel';
+import { PlacesModal } from './dashboard/PlacesModal';
+import { SideMenu } from './dashboard/SideMenu';
 import { TopBar } from './dashboard/TopBar';
 import { useOfficeStore } from './hooks/useOfficeStore';
 import { OfficeScene } from './office/scenes/OfficeScene';
@@ -28,21 +30,45 @@ export function App() {
     };
   }, [initialize]);
 
+  // Press Escape anywhere to cleanly dismiss modals or inspection pop-ups
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const state = useOfficeStore.getState();
+      if (state.activeDrawer !== 'none') {
+        state.setActiveDrawer('none');
+      } else if (state.inspectorExpanded) {
+        state.setInspectorExpanded(false);
+      } else if (state.selectedTarget) {
+        state.clearSelection();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
-    <div className="relative h-full w-full overflow-hidden bg-sky-200 select-none">
-      {/* 3D Virtual Office Layer */}
+    <div className="relative h-full w-full overflow-hidden bg-[#F2D0A0] select-none">
+      {/* 3D Virtual Headquarters Layer */}
       <OfficeScene />
 
-      {/* Management HUD Overlay Layer */}
+      {/* Cute Cozy Game HUD Overlay Layer */}
       <TopBar />
-      <InspectorPanel />
+      <SideMenu />
+      <PlacesModal />
       <ActivityPanel />
+      <InspectorPanel />
       <ControlsHint />
 
       {isLoading && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs">
-          <div className="rounded-xl border border-slate-700 bg-slate-900 px-5 py-3 text-sm font-medium text-slate-200 shadow-xl">
-            Loading AI Office…
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#3D2C24]/40 backdrop-blur-xs">
+          <div className="game-panel px-6 py-4 text-center">
+            <div className="font-display text-base font-bold text-[#B85708]">
+              Opening Willow Headquarters…
+            </div>
+            <div className="mt-1 text-xs font-bold text-[#8A7465]">
+              Preparing golden sunset &amp; staff routines
+            </div>
           </div>
         </div>
       )}
