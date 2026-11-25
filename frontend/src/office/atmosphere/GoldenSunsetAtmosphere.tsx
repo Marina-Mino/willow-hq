@@ -24,25 +24,25 @@ function getSunsetSkyTexture(): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Rich cozy late-afternoon golden-hour gradient (horizon peach-gold -> serene twilight sky)
+    // Richer, deeper golden-hour sunset sky dome for stronger outdoor atmosphere
     const grad = ctx.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0.0, '#6B9FD1');
-    grad.addColorStop(0.28, '#9FC2DE');
-    grad.addColorStop(0.45, '#F2D2A9');
-    grad.addColorStop(0.54, '#F8C684');
-    grad.addColorStop(0.62, '#FFE0A3');
-    grad.addColorStop(1.0, '#E9C391');
+    grad.addColorStop(0.0, '#497BB8');
+    grad.addColorStop(0.24, '#84ABD4');
+    grad.addColorStop(0.42, '#EEB87B');
+    grad.addColorStop(0.52, '#F7A952');
+    grad.addColorStop(0.61, '#FFD482');
+    grad.addColorStop(1.0, '#DEAE72');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 512);
 
-    // Soft glowing sunset sun halo on the SE horizon matching directional light [46, 22, 32]
-    const sunX = 330;
-    const sunY = 232;
-    const halo = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 128);
-    halo.addColorStop(0.0, 'rgba(255, 250, 224, 0.96)');
-    halo.addColorStop(0.14, 'rgba(255, 232, 166, 0.78)');
-    halo.addColorStop(0.42, 'rgba(255, 198, 114, 0.34)');
-    halo.addColorStop(1.0, 'rgba(255, 198, 114, 0.0)');
+    // Radiant low golden sunset orb & atmospheric corona aligned with key directional sun
+    const sunX = 334;
+    const sunY = 242;
+    const halo = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 152);
+    halo.addColorStop(0.0, 'rgba(255, 253, 232, 1.0)');
+    halo.addColorStop(0.16, 'rgba(255, 226, 146, 0.88)');
+    halo.addColorStop(0.45, 'rgba(255, 178, 82, 0.44)');
+    halo.addColorStop(1.0, 'rgba(255, 168, 72, 0.0)');
     ctx.fillStyle = halo;
     ctx.fillRect(0, 0, 512, 512);
   }
@@ -54,7 +54,8 @@ function getSunsetSkyTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Procedural soft golden god-ray shaft with gentle mullion light ribbons and zero hard edges.
+ * Procedural piercing golden god-ray shafts split by crisp window-pane mullions
+ * with bright honey-gold cores and seamless soft outer falloff.
  */
 function getSunbeamShaftTexture(): THREE.CanvasTexture {
   if (cachedShaftTexture) return cachedShaftTexture;
@@ -66,31 +67,32 @@ function getSunbeamShaftTexture(): THREE.CanvasTexture {
   if (ctx) {
     ctx.clearRect(0, 0, 256, 256);
 
-    // 3 soft overlapping window-pane light ribbons (evoking golden-light-dance-stockcake.jpg)
+    // 4 vivid mullion-separated golden light ribbons (inspired by golden-light-dance-stockcake.jpg)
     const ribbons = [
-      { cx: 64, halfW: 36, peak: 0.42 },
-      { cx: 128, halfW: 40, peak: 0.48 },
-      { cx: 192, halfW: 36, peak: 0.4 },
+      { cx: 44, halfW: 26, peak: 0.6 },
+      { cx: 100, halfW: 28, peak: 0.7 },
+      { cx: 156, halfW: 28, peak: 0.7 },
+      { cx: 212, halfW: 26, peak: 0.58 },
     ];
 
     for (const r of ribbons) {
       const hGrad = ctx.createLinearGradient(r.cx - r.halfW, 0, r.cx + r.halfW, 0);
-      hGrad.addColorStop(0.0, 'rgba(255, 214, 122, 0.0)');
-      hGrad.addColorStop(0.28, `rgba(255, 224, 140, ${r.peak})`);
-      hGrad.addColorStop(0.5, `rgba(255, 238, 174, ${r.peak * 1.15})`);
-      hGrad.addColorStop(0.72, `rgba(255, 224, 140, ${r.peak})`);
-      hGrad.addColorStop(1.0, 'rgba(255, 214, 122, 0.0)');
+      hGrad.addColorStop(0.0, 'rgba(255, 198, 92, 0.0)');
+      hGrad.addColorStop(0.24, `rgba(255, 214, 114, ${r.peak * 0.82})`);
+      hGrad.addColorStop(0.5, `rgba(255, 244, 192, ${r.peak})`);
+      hGrad.addColorStop(0.76, `rgba(255, 214, 114, ${r.peak * 0.82})`);
+      hGrad.addColorStop(1.0, 'rgba(255, 198, 92, 0.0)');
       ctx.fillStyle = hGrad;
       ctx.fillRect(r.cx - r.halfW, 0, r.halfW * 2, 256);
     }
 
-    // Multiply by smooth longitudinal falloff: bright at window top (y=0), fades seamlessly into room (y=256)
+    // Bright near the window glass (top), piercing cleanly deep into the office before feathering out
     ctx.globalCompositeOperation = 'destination-in';
     const vGrad = ctx.createLinearGradient(0, 0, 0, 256);
     vGrad.addColorStop(0.0, 'rgba(255,255,255,0.0)');
-    vGrad.addColorStop(0.1, 'rgba(255,255,255,0.95)');
-    vGrad.addColorStop(0.42, 'rgba(255,255,255,0.58)');
-    vGrad.addColorStop(0.78, 'rgba(255,255,255,0.16)');
+    vGrad.addColorStop(0.08, 'rgba(255,255,255,1.0)');
+    vGrad.addColorStop(0.48, 'rgba(255,255,255,0.74)');
+    vGrad.addColorStop(0.82, 'rgba(255,255,255,0.24)');
     vGrad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
     ctx.fillStyle = vGrad;
     ctx.fillRect(0, 0, 256, 256);
@@ -104,7 +106,7 @@ function getSunbeamShaftTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Procedural golden window-pane light pool projected onto sunlit wooden floors.
+ * Crisp luminous golden window-pane floor light pool evoking sunlit wooden interiors.
  */
 function getFloorSunPatchTexture(): THREE.CanvasTexture {
   if (cachedFloorPatchTexture) return cachedFloorPatchTexture;
@@ -115,28 +117,27 @@ function getFloorSunPatchTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, 256, 256);
-    ctx.filter = 'blur(7px)';
+    ctx.filter = 'blur(4.5px)';
 
-    // 3x2 golden sunlit window panes separated by crisp soft mullion gaps
-    const cols = [24, 96, 168];
-    const rows = [24, 134];
+    // Sharp 3x2 golden window-pane rectangles separated by unmistakable mullion shadow bars
+    const cols = [20, 94, 168];
+    const rows = [18, 130];
     for (let r = 0; r < rows.length; r += 1) {
-      const alpha = r === 0 ? 0.56 : 0.34;
+      const alpha = r === 0 ? 0.78 : 0.48;
       for (let c = 0; c < cols.length; c += 1) {
-        const g = ctx.createLinearGradient(0, rows[r], 0, rows[r] + 92);
-        g.addColorStop(0.0, `rgba(255, 234, 160, ${alpha})`);
-        g.addColorStop(1.0, `rgba(255, 206, 108, ${alpha * 0.65})`);
+        const g = ctx.createLinearGradient(0, rows[r], 0, rows[r] + 96);
+        g.addColorStop(0.0, `rgba(255, 242, 180, ${alpha})`);
+        g.addColorStop(1.0, `rgba(255, 200, 96, ${alpha * 0.72})`);
         ctx.fillStyle = g;
-        ctx.fillRect(cols[c], rows[r], 60, 92);
+        ctx.fillRect(cols[c], rows[r], 62, 96);
       }
     }
     ctx.filter = 'none';
 
-    // Outer vignette fade so floor pools sit organically on any floor slab
     ctx.globalCompositeOperation = 'destination-in';
-    const rad = ctx.createRadialGradient(128, 118, 28, 128, 128, 126);
+    const rad = ctx.createRadialGradient(128, 114, 34, 128, 128, 126);
     rad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-    rad.addColorStop(0.75, 'rgba(255,255,255,0.82)');
+    rad.addColorStop(0.76, 'rgba(255,255,255,0.86)');
     rad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
     ctx.fillStyle = rad;
     ctx.fillRect(0, 0, 256, 256);
@@ -158,9 +159,9 @@ function getMoteTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    grad.addColorStop(0.0, 'rgba(255, 250, 214, 1.0)');
-    grad.addColorStop(0.35, 'rgba(255, 224, 142, 0.72)');
-    grad.addColorStop(1.0, 'rgba(255, 204, 102, 0.0)');
+    grad.addColorStop(0.0, 'rgba(255, 252, 224, 1.0)');
+    grad.addColorStop(0.38, 'rgba(255, 222, 130, 0.82)');
+    grad.addColorStop(1.0, 'rgba(255, 196, 86, 0.0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 64);
   }
@@ -180,51 +181,145 @@ interface SunbeamSpec {
 }
 
 const FLOOR_SUNBEAMS: Record<FloorNumber, SunbeamSpec[]> = {
-  // Floor 1 — Main Conference, Reception, Cafeteria & Social Lounge
+  // Floor 1 — Piercing golden rays across Main Conference, Reception, Cafeteria & Social Lounge
   0: [
-    { pos: [-15.0, 2.25, 14.55], side: 'south', width: 4.8, length: 6.2, patchOffset: [-1.4, -2.5] },
-    { pos: [-4.0, 2.25, 14.55], side: 'south', width: 3.4, length: 5.4, patchOffset: [-1.1, -2.3] },
-    { pos: [11.2, 2.25, 14.55], side: 'south', width: 4.2, length: 5.8, patchOffset: [-1.3, -2.4] },
-    { pos: [18.4, 2.25, 14.55], side: 'south', width: 4.0, length: 5.8, patchOffset: [-1.3, -2.4] },
-    { pos: [21.55, 2.25, -11.4], side: 'east', width: 4.2, length: 6.2, patchOffset: [-2.6, -1.2] },
-    { pos: [21.55, 2.25, -5.2], side: 'east', width: 3.8, length: 5.8, patchOffset: [-2.4, -1.1] },
-    { pos: [21.55, 2.25, 5.2], side: 'east', width: 4.0, length: 6.0, patchOffset: [-2.5, -1.2] },
-    { pos: [21.55, 2.25, 11.6], side: 'east', width: 3.8, length: 5.6, patchOffset: [-2.4, -1.1] },
+    { pos: [-15.0, 2.35, 14.55], side: 'south', width: 5.2, length: 9.2, patchOffset: [-1.8, -3.4] },
+    { pos: [-3.8, 2.35, 14.55], side: 'south', width: 3.8, length: 8.4, patchOffset: [-1.5, -3.1] },
+    { pos: [11.2, 2.35, 14.55], side: 'south', width: 4.6, length: 8.8, patchOffset: [-1.7, -3.3] },
+    { pos: [18.4, 2.35, 14.55], side: 'south', width: 4.4, length: 8.8, patchOffset: [-1.7, -3.3] },
+    { pos: [21.55, 2.35, -11.4], side: 'east', width: 4.6, length: 9.2, patchOffset: [-3.5, -1.7] },
+    { pos: [21.55, 2.35, -5.2], side: 'east', width: 4.2, length: 8.6, patchOffset: [-3.3, -1.6] },
+    { pos: [21.55, 2.35, 5.2], side: 'east', width: 4.4, length: 9.0, patchOffset: [-3.4, -1.6] },
+    { pos: [21.55, 2.35, 11.6], side: 'east', width: 4.2, length: 8.6, patchOffset: [-3.3, -1.5] },
   ],
-  // Floor 2 — All South & East Perimeter Department Bays (Rooms 3, 4, 5, 6, 7)
+  // Floor 2 — Piercing golden rays across all South & East Department Bays (Rooms 3, 4, 5, 6, 7)
   1: [
-    { pos: [-16.6, 2.25, 14.55], side: 'south', width: 4.8, length: 6.2, patchOffset: [-1.4, -2.5] },
-    { pos: [-5.6, 2.25, 14.55], side: 'south', width: 4.6, length: 6.0, patchOffset: [-1.4, -2.5] },
-    { pos: [5.5, 2.25, 14.55], side: 'south', width: 4.6, length: 6.0, patchOffset: [-1.4, -2.5] },
-    { pos: [16.6, 2.25, 14.55], side: 'south', width: 4.8, length: 6.2, patchOffset: [-1.4, -2.5] },
-    { pos: [21.55, 2.25, -8.8], side: 'east', width: 4.4, length: 6.2, patchOffset: [-2.6, -1.2] },
-    { pos: [21.55, 2.25, -4.4], side: 'east', width: 3.6, length: 5.6, patchOffset: [-2.4, -1.1] },
-    { pos: [21.55, 2.25, 6.4], side: 'east', width: 4.4, length: 6.2, patchOffset: [-2.6, -1.2] },
-    { pos: [21.55, 2.25, 11.6], side: 'east', width: 4.0, length: 5.8, patchOffset: [-2.4, -1.1] },
+    { pos: [-16.6, 2.35, 14.55], side: 'south', width: 5.2, length: 9.2, patchOffset: [-1.8, -3.4] },
+    { pos: [-5.6, 2.35, 14.55], side: 'south', width: 5.0, length: 9.0, patchOffset: [-1.8, -3.4] },
+    { pos: [5.5, 2.35, 14.55], side: 'south', width: 5.0, length: 9.0, patchOffset: [-1.8, -3.4] },
+    { pos: [16.6, 2.35, 14.55], side: 'south', width: 5.2, length: 9.2, patchOffset: [-1.8, -3.4] },
+    { pos: [21.55, 2.35, -8.8], side: 'east', width: 4.8, length: 9.2, patchOffset: [-3.5, -1.7] },
+    { pos: [21.55, 2.35, -4.4], side: 'east', width: 4.0, length: 8.4, patchOffset: [-3.3, -1.5] },
+    { pos: [21.55, 2.35, 6.4], side: 'east', width: 4.8, length: 9.2, patchOffset: [-3.5, -1.7] },
+    { pos: [21.55, 2.35, 11.6], side: 'east', width: 4.4, length: 8.8, patchOffset: [-3.4, -1.6] },
   ],
-  // Floor 3 — Executive Lounge, CEO Master Office & Executive Boardroom
+  // Floor 3 — Piercing golden rays across Executive Lounge, CEO Master Office & Boardroom
   2: [
-    { pos: [-4.2, 2.25, 14.55], side: 'south', width: 5.2, length: 6.4, patchOffset: [-1.5, -2.6] },
-    { pos: [8.4, 2.25, 14.55], side: 'south', width: 4.2, length: 6.0, patchOffset: [-1.3, -2.5] },
-    { pos: [16.4, 2.25, 14.55], side: 'south', width: 5.2, length: 6.4, patchOffset: [-1.5, -2.6] },
-    { pos: [21.55, 2.25, -10.8], side: 'east', width: 4.4, length: 6.2, patchOffset: [-2.6, -1.2] },
-    { pos: [21.55, 2.25, -5.6], side: 'east', width: 4.2, length: 6.0, patchOffset: [-2.5, -1.2] },
-    { pos: [21.55, 2.25, 5.8], side: 'east', width: 4.4, length: 6.2, patchOffset: [-2.6, -1.2] },
-    { pos: [21.55, 2.25, 11.2], side: 'east', width: 4.4, length: 6.2, patchOffset: [-2.6, -1.2] },
+    { pos: [-4.2, 2.35, 14.55], side: 'south', width: 5.6, length: 9.4, patchOffset: [-1.9, -3.5] },
+    { pos: [8.4, 2.35, 14.55], side: 'south', width: 4.6, length: 8.8, patchOffset: [-1.7, -3.3] },
+    { pos: [16.4, 2.35, 14.55], side: 'south', width: 5.6, length: 9.4, patchOffset: [-1.9, -3.5] },
+    { pos: [21.55, 2.35, -10.8], side: 'east', width: 4.8, length: 9.2, patchOffset: [-3.5, -1.7] },
+    { pos: [21.55, 2.35, -5.6], side: 'east', width: 4.6, length: 9.0, patchOffset: [-3.4, -1.6] },
+    { pos: [21.55, 2.35, 5.8], side: 'east', width: 4.8, length: 9.2, patchOffset: [-3.5, -1.7] },
+    { pos: [21.55, 2.35, 11.2], side: 'east', width: 4.8, length: 9.2, patchOffset: [-3.5, -1.7] },
   ],
 };
+
+// Warm architectural linear wall sconces mounted strictly on solid 3-storey structural core walls!
+const INTERIOR_SCONCES: Array<{ pos: [number, number, number]; rotY: number; width?: number }> = [
+  { pos: [-5.82, 2.92, -5.4], rotY: Math.PI / 2, width: 1.8 },
+  { pos: [-6.18, 2.92, -8.5], rotY: -Math.PI / 2, width: 1.8 },
+  { pos: [10.82, 2.92, -5.0], rotY: -Math.PI / 2, width: 1.8 },
+  { pos: [11.18, 2.92, -8.5], rotY: Math.PI / 2, width: 1.8 },
+  { pos: [3.5, 2.95, -8.82], rotY: 0, width: 2.0 },
+  { pos: [8.0, 2.95, -8.82], rotY: 0, width: 2.0 },
+];
+
+function InteriorWorkplaceLights({
+  activeFloorView,
+  isSunset,
+}: {
+  activeFloorView: FloorViewMode;
+  isSunset: boolean;
+}) {
+  const maxVisibleFloor: FloorNumber = activeFloorView === 'all' ? 2 : activeFloorView;
+  const lightColor = isSunset ? '#FFF1D0' : '#FFFBF2';
+  const floorIntensity = isSunset ? 19 : 12;
+
+  // 8 balanced warm indoor lights illuminating every wing of the active cutaway floor brightly
+  // while leaving exterior shadows deep, crisp, and dramatic!
+  const activeFloorLightCoords: Array<[number, number, number]> = [
+    [-16.8, 3.15, -8.5],
+    [-16.2, 3.15, 8.5],
+    [-8.5, 3.15, 0.0],
+    [-5.5, 3.15, 8.8],
+    [1.2, 3.25, -4.5],
+    [5.2, 3.15, 8.8],
+    [16.5, 3.15, -8.5],
+    [16.5, 3.15, 8.5],
+  ];
+
+  // Multi-floor warm interior glow lights when viewing All Floors from outside
+  const allFloorLightCoords: Array<[number, number, number]> = [
+    [-12, getFloorY(0) + 2.9, 6],
+    [12, getFloorY(0) + 2.9, 6],
+    [-12, getFloorY(1) + 2.9, 6],
+    [12, getFloorY(1) + 2.9, 6],
+    [-6, getFloorY(2) + 2.9, 6],
+    [14, getFloorY(2) + 2.9, 6],
+  ];
+
+  return (
+    <group>
+      {activeFloorView === 'all'
+        ? allFloorLightCoords.map(([x, y, z], idx) => (
+            <pointLight
+              key={`all-int-${idx}`}
+              position={[x, y, z]}
+              color={lightColor}
+              intensity={isSunset ? 24 : 14}
+              distance={26}
+              decay={1.4}
+            />
+          ))
+        : activeFloorLightCoords.map(([x, dy, z], idx) => (
+            <pointLight
+              key={`fl-int-${idx}`}
+              position={[x, getFloorY(activeFloorView) + dy, z]}
+              color={lightColor}
+              intensity={floorIntensity}
+              distance={23}
+              decay={1.4}
+            />
+          ))}
+
+      {/* Physical glowing architectural warm-LED wall sconces mounted on visible interior walls */}
+      {([0, 1, 2] as const).map((floor) =>
+        floor <= maxVisibleFloor ? (
+          <group key={`sconces-${floor}`} position={[0, getFloorY(floor), 0]}>
+            {INTERIOR_SCONCES.map((sc, i) => (
+              <group key={i} position={sc.pos} rotation={[0, sc.rotY, 0]}>
+                <mesh>
+                  <boxGeometry args={[sc.width ?? 1.5, 0.08, 0.08]} />
+                  <meshStandardMaterial color="#2D3440" roughness={0.45} flatShading />
+                </mesh>
+                <mesh position={[0, -0.02, 0.048]}>
+                  <boxGeometry args={[(sc.width ?? 1.5) - 0.12, 0.045, 0.02]} />
+                  <meshStandardMaterial
+                    color="#FFF9E6"
+                    emissive="#FFE3A3"
+                    emissiveIntensity={isSunset ? 1.7 : 1.0}
+                  />
+                </mesh>
+              </group>
+            ))}
+          </group>
+        ) : null,
+      )}
+    </group>
+  );
+}
 
 function GoldenFloorDustMotes({ floor }: { floor: FloorNumber }) {
   const pointsRef = useRef<THREE.Points>(null);
   const moteTex = useMemo(() => getMoteTexture(), []);
 
   const { basePositions, seeds, geometry } = useMemo(() => {
-    const count = 64;
+    const count = 84;
     const base = new Float32Array(count * 3);
     const current = new Float32Array(count * 3);
     const seedArr = new Float32Array(count);
 
-    // Deterministic golden dust motes floating near the sunlit South & East window bays
     let s = (floor + 1) * 1337;
     const rand = () => {
       s = (s * 16807) % 2147483647;
@@ -235,9 +330,9 @@ function GoldenFloorDustMotes({ floor }: { floor: FloorNumber }) {
       const alongSouth = i % 2 === 0;
       const x = alongSouth
         ? (floor === 2 ? -10 : -19) + rand() * (floor === 2 ? 30 : 39)
-        : 14.5 + rand() * 6.8;
-      const z = alongSouth ? 9.2 + rand() * 5.2 : -13.0 + rand() * 26.5;
-      const y = 0.55 + rand() * 2.45;
+        : 13.0 + rand() * 8.4;
+      const z = alongSouth ? 7.8 + rand() * 6.6 : -13.0 + rand() * 26.5;
+      const y = 0.5 + rand() * 2.55;
       base[i * 3] = x;
       base[i * 3 + 1] = y;
       base[i * 3 + 2] = z;
@@ -261,9 +356,9 @@ function GoldenFloorDustMotes({ floor }: { floor: FloorNumber }) {
 
     for (let i = 0; i < seeds.length; i += 1) {
       const phase = seeds[i];
-      arr[i * 3] = basePositions[i * 3] + Math.sin(t * 0.35 + phase) * 0.32;
-      arr[i * 3 + 1] = basePositions[i * 3 + 1] + Math.sin(t * 0.48 + phase * 1.7) * 0.22;
-      arr[i * 3 + 2] = basePositions[i * 3 + 2] + Math.cos(t * 0.3 + phase * 1.3) * 0.28;
+      arr[i * 3] = basePositions[i * 3] + Math.sin(t * 0.35 + phase) * 0.34;
+      arr[i * 3 + 1] = basePositions[i * 3 + 1] + Math.sin(t * 0.48 + phase * 1.7) * 0.24;
+      arr[i * 3 + 2] = basePositions[i * 3 + 2] + Math.cos(t * 0.3 + phase * 1.3) * 0.3;
     }
     posAttr.needsUpdate = true;
   });
@@ -272,10 +367,10 @@ function GoldenFloorDustMotes({ floor }: { floor: FloorNumber }) {
     <points ref={pointsRef} geometry={geometry} raycast={() => null}>
       <pointsMaterial
         map={moteTex}
-        color="#FFF1BA"
-        size={0.18}
+        color="#FFF0A8"
+        size={0.21}
         transparent
-        opacity={0.78}
+        opacity={0.9}
         depthWrite={false}
         blending={THREE.AdditiveBlending}
         sizeAttenuation
@@ -290,10 +385,9 @@ function FloorGoldenSunbeams({ floor }: { floor: FloorNumber }) {
   const shaftGroupRef = useRef<THREE.Group>(null);
   const beams = FLOOR_SUNBEAMS[floor];
 
-  // Gentle golden-hour shimmer as the sunset breathes softly through the windows
   useFrame(({ clock }) => {
     if (!shaftGroupRef.current) return;
-    const pulse = 0.94 + Math.sin(clock.getElapsedTime() * 0.55 + floor) * 0.06;
+    const pulse = 0.95 + Math.sin(clock.getElapsedTime() * 0.55 + floor) * 0.05;
     shaftGroupRef.current.scale.set(1, pulse, 1);
   });
 
@@ -302,40 +396,38 @@ function FloorGoldenSunbeams({ floor }: { floor: FloorNumber }) {
       <group ref={shaftGroupRef}>
         {beams.map((beam, idx) => {
           const isSouth = beam.side === 'south';
-          // Slant beams gracefully INWARD along the SE golden sun direction (-X, -Z):
-          // South windows -> yaw +0.52 (-sin=-0.50, -cos=-0.87); East windows -> yaw +1.05 (-sin=-0.87, -cos=-0.50)
-          const baseYaw = isSouth ? 0.52 : Math.PI / 2 - 0.52;
+          // Piercing inward diagonal along the low SE golden sun vector (-X, -Z)
+          const baseYaw = isSouth ? 0.56 : Math.PI / 2 - 0.56;
           return (
             <group key={idx} position={beam.pos}>
-              {/* Crossed volumetric additive planes — zero hard edges from both isometric & ground angles */}
               <group rotation={[0, baseYaw, 0]}>
                 <mesh
-                  position={[0, -beam.length * 0.26, -beam.length * 0.42]}
-                  rotation={[-1.08, 0, 0]}
+                  position={[0, -beam.length * 0.21, -beam.length * 0.46]}
+                  rotation={[-1.18, 0, 0]}
                   raycast={() => null}
                 >
                   <planeGeometry args={[beam.width, beam.length]} />
                   <meshBasicMaterial
                     map={shaftTex}
-                    color="#FFD980"
+                    color="#FFC654"
                     transparent
-                    opacity={0.28}
+                    opacity={0.38}
                     depthWrite={false}
                     blending={THREE.AdditiveBlending}
                     side={THREE.DoubleSide}
                   />
                 </mesh>
                 <mesh
-                  position={[0, -beam.length * 0.24, -beam.length * 0.42]}
-                  rotation={[-1.08, 0, 0.36]}
+                  position={[0, -beam.length * 0.19, -beam.length * 0.46]}
+                  rotation={[-1.18, 0, 0.34]}
                   raycast={() => null}
                 >
-                  <planeGeometry args={[beam.width * 0.88, beam.length * 0.94]} />
+                  <planeGeometry args={[beam.width * 0.9, beam.length * 0.94]} />
                   <meshBasicMaterial
                     map={shaftTex}
-                    color="#FFC866"
+                    color="#FFB23F"
                     transparent
-                    opacity={0.2}
+                    opacity={0.25}
                     depthWrite={false}
                     blending={THREE.AdditiveBlending}
                     side={THREE.DoubleSide}
@@ -347,22 +439,22 @@ function FloorGoldenSunbeams({ floor }: { floor: FloorNumber }) {
         })}
       </group>
 
-      {/* Luminous golden window-pane light pools cast onto sunlit wooden floors */}
+      {/* Luminous honey-gold window-pane light pools stretching across sunlit interior floors */}
       {beams.map((beam, idx) => {
         const isSouth = beam.side === 'south';
         return (
           <mesh
             key={`patch-${idx}`}
             position={[beam.pos[0] + beam.patchOffset[0], 0.054, beam.pos[2] + beam.patchOffset[1]]}
-            rotation={[-Math.PI / 2, 0, isSouth ? 0.46 : Math.PI / 2 - 0.46]}
+            rotation={[-Math.PI / 2, 0, isSouth ? 0.52 : Math.PI / 2 - 0.52]}
             raycast={() => null}
           >
-            <planeGeometry args={[beam.width * 0.92, 4.4]} />
+            <planeGeometry args={[beam.width * 0.95, 6.2]} />
             <meshBasicMaterial
               map={patchTex}
-              color="#FFE294"
+              color="#FFD16B"
               transparent
-              opacity={0.34}
+              opacity={0.36}
               depthWrite={false}
               blending={THREE.AdditiveBlending}
             />
@@ -370,17 +462,17 @@ function FloorGoldenSunbeams({ floor }: { floor: FloorNumber }) {
         );
       })}
 
-      {/* Floating golden light motes dancing inside the sunlit window zones */}
+      {/* Floating golden light motes dancing inside the piercing sunbeams */}
       <GoldenFloorDustMotes floor={floor} />
     </group>
   );
 }
 
 /**
- * Cozy Golden Sunset & Bright Daylight Atmosphere Rig for Willow Headquarters.
- * Inspired directly by the golden window-light reference: low-angle honey-gold sunlight,
- * elongated mullion window shadows, soft volumetric god-rays, glowing floor window-pane pools,
- * drifting golden dust motes, and a warm late-afternoon horizon sky dome.
+ * Dramatic Golden Sunset & Bright Cozy Interior Lighting Rig for Willow Headquarters:
+ * - Strong low-angle outdoor sunset sun casting deep, crisp shadows & window-mullion grids
+ * - Fiercer, longer volumetric golden window sunbeams, floor light pools & dancing dust motes
+ * - Bright warm interior workplace lights + physical glowing wall sconces illuminating all rooms
  */
 export function GoldenSunsetAtmosphere({
   mood,
@@ -392,39 +484,42 @@ export function GoldenSunsetAtmosphere({
 
   return (
     <group>
+      {/* Bright, cozy warm interior workplace lights & glowing architectural wall sconces */}
+      <InteriorWorkplaceLights activeFloorView={activeFloorView} isSunset={isSunset} />
+
       {isSunset ? (
         <>
-          <color attach="background" args={['#F3D2A2']} />
-          <fog attach="fog" args={['#F2D0A0', 86, 200]} />
+          <color attach="background" args={['#EBBF82']} />
+          <fog attach="fog" args={['#EBC085', 82, 195]} />
 
-          {/* Procedural Golden-Hour Sky Dome with glowing low-horizon sun halo */}
+          {/* Deeper Golden-Hour Sunset Sky Dome with glowing low sun orb */}
           <mesh position={[0, 12, 0]} raycast={() => null}>
             <sphereGeometry args={[178, 24, 16]} />
             <meshBasicMaterial map={skyTex} side={THREE.BackSide} fog={false} depthWrite={false} />
           </mesh>
 
-          {/* Warm honey-gold ambient & sunset-sky / warm-wood hemisphere bounce */}
-          <ambientLight intensity={0.46} color="#FFE2B8" />
-          <hemisphereLight args={['#FFD89B', '#845E3E', 0.62]} />
+          {/* Lower global flat fill so outdoor sunset shadows stay deep, rich, and dramatic */}
+          <ambientLight intensity={0.22} color="#FFDFB0" />
+          <hemisphereLight args={['#FFCA7A', '#6D4B2E', 0.32]} />
 
-          {/* Low-angle Golden Sunset Key Sun pouring through South & East windows */}
+          {/* Piercing Low-Angle Golden Sunset Sun — strong warm key light & razor-crisp shadows */}
           <directionalLight
-            position={[46, 22, 32]}
-            intensity={1.92}
-            color="#FFCA7A"
+            position={[52, 17.5, 34]}
+            intensity={3.3}
+            color="#FFBC58"
             castShadow
             shadow-mapSize={[2048, 2048]}
-            shadow-camera-left={-44}
-            shadow-camera-right={44}
-            shadow-camera-top={36}
-            shadow-camera-bottom={-36}
-            shadow-bias={-0.00035}
-            shadow-normalBias={0.03}
+            shadow-camera-left={-38}
+            shadow-camera-right={38}
+            shadow-camera-top={30}
+            shadow-camera-bottom={-28}
+            shadow-bias={-0.0003}
+            shadow-normalBias={0.028}
           />
-          {/* Subtle cool twilight fill from NW so shaded Synty facets stay crisp & rich */}
-          <directionalLight position={[-30, 18, -28]} intensity={0.32} color="#AEC4EE" />
+          {/* Subtle cool twilight rim fill from NW for rich warm/cool cinematic shadow contrast */}
+          <directionalLight position={[-32, 16, -28]} intensity={0.2} color="#90B0E6" />
 
-          {/* Soft Volumetric Window Sunbeams, Floor Sun-Pools & Dust Motes on visible floors */}
+          {/* Fierce Volumetric Window Sunbeams, Floor Sun-Pools & Dust Motes on visible floors */}
           {([0, 1, 2] as const).map((floor) =>
             floor <= maxVisibleFloor ? (
               <FloorGoldenSunbeams key={floor} floor={floor} />
@@ -435,21 +530,21 @@ export function GoldenSunsetAtmosphere({
         <>
           <color attach="background" args={['#97D2F5']} />
           <fog attach="fog" args={['#97D2F5', 78, 170]} />
-          <ambientLight intensity={0.56} color="#FFF3E0" />
-          <hemisphereLight args={['#DDEFFA', '#8F8474', 0.56]} />
+          <ambientLight intensity={0.5} color="#FFF3E0" />
+          <hemisphereLight args={['#DDEFFA', '#8F8474', 0.5]} />
           <directionalLight
             position={[32, 44, 34]}
-            intensity={1.38}
+            intensity={1.55}
             color="#FFEDD4"
             castShadow
             shadow-mapSize={[2048, 2048]}
-            shadow-camera-left={-45}
-            shadow-camera-right={45}
-            shadow-camera-top={38}
-            shadow-camera-bottom={-38}
+            shadow-camera-left={-42}
+            shadow-camera-right={42}
+            shadow-camera-top={34}
+            shadow-camera-bottom={-34}
             shadow-bias={-0.0004}
           />
-          <directionalLight position={[-28, 22, -26]} intensity={0.28} color="#C7E2FA" />
+          <directionalLight position={[-28, 22, -26]} intensity={0.26} color="#C7E2FA" />
         </>
       )}
     </group>
