@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   Armchair,
   Bookshelf,
@@ -39,7 +40,7 @@ import {
  * - Executive Gallery Corridor & Atrium Landing: runner rug, globe display pedestal, walnut bench, lamps
  * - Executive Meeting Room, Executive Lounge, Open-Air Sky Terrace & Executive Support Library
  */
-export function ThirdFloorInterior() {
+export const ThirdFloorInterior = memo(function ThirdFloorInterior() {
   return (
     <group>
       {/* =================================================================== */}
@@ -414,4 +415,4 @@ export function ThirdFloorInterior() {
       <PottedPlant position={[10.1, 0, -5.5]} scale={1.05} potColor="#4A3222" variant="palm" />
     </group>
   );
-}
+});

@@ -38,7 +38,7 @@ function isBlockedByColliders(x: number, z: number, colliders: Rect2D[]): boolea
  * wall collision, 18-step stair climbing, and riding the animated 3-storey glass elevator.
  */
 export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
   const setNearbyInteractable = useOfficeStore((s) => s.setNearbyInteractable);
   const setNearbySeat = useOfficeStore((s) => s.setNearbySeat);
   const setPlayerNearElevator = useOfficeStore((s) => s.setPlayerNearElevator);
@@ -63,18 +63,40 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   const positionRef = useRef(new THREE.Vector3(...initialPos));
   const stairBaseFloorRef = useRef<FloorNumber | null>(null);
   const facingAngleRef = useRef(initialState.activeSeat ? initialState.activeSeat.rotationY : Math.PI);
-  const cameraTargetRef = useRef(new THREE.Vector3(initialPos[0], initialPos[1] + 1.1, initialPos[2]));
+
+  // Free game-style third-person POV orbit state (click-and-drag rotate + scroll zoom!)
+  const initialYaw = initialState.activeSeat ? initialState.activeSeat.rotationY + 0.72 : 0;
+  const initialPitch = initialState.activeSeat ? 0.56 : 0.76;
+  const initialDist = initialState.activeSeat ? 4.8 : 8.2;
+  const targetYawRef = useRef(initialYaw);
+  const camYawRef = useRef(initialYaw);
+  const targetPitchRef = useRef(initialPitch);
+  const camPitchRef = useRef(initialPitch);
+  const targetDistRef = useRef(initialDist);
+  const camDistRef = useRef(initialDist);
+
+  const pointerDownRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const suppressNextClickRef = useRef(false);
+  const lastPointerRef = useRef({ x: 0, y: 0 });
+  const dragStartRef = useRef({ x: 0, y: 0 });
+
+  const cameraTargetRef = useRef(new THREE.Vector3(initialPos[0], initialPos[1] + 1.12, initialPos[2]));
   const desiredCamPosRef = useRef(new THREE.Vector3(initialPos[0], initialPos[1] + 6.4, initialPos[2] + 5.6));
 
   const playerFloorFromStore = useOfficeStore((s) => s.playerFloor);
   const playerTeleportTarget = useOfficeStore((s) => s.playerTeleportTarget);
   const activeSeat = useOfficeStore((s) => s.activeSeat);
 
+  // Snap & frame flattering 3/4 POV smoothly when sitting down (user can still freely drag/zoom!)
   useEffect(() => {
     if (!activeSeat) return;
     stairBaseFloorRef.current = null;
     positionRef.current.set(...activeSeat.position);
     facingAngleRef.current = activeSeat.rotationY;
+    targetYawRef.current = activeSeat.rotationY + 0.72;
+    targetPitchRef.current = 0.54;
+    targetDistRef.current = 4.9;
   }, [activeSeat]);
 
   useEffect(() => {
@@ -99,8 +121,104 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     }
   }, [playerFloorFromStore]);
 
+  // Click-and-Drag POV Orbit + Scroll Wheel Zoom on Canvas (preserves normal clicks!)
+  useEffect(() => {
+    const dom = gl.domElement;
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.button !== 2) return;
+      pointerDownRef.current = true;
+      isDraggingRef.current = false;
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      dragStartRef.current = { x: e.clientX, y: e.clientY };
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!pointerDownRef.current) return;
+      const dx = e.clientX - lastPointerRef.current.x;
+      const dy = e.clientY - lastPointerRef.current.y;
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+
+      if (!isDraggingRef.current) {
+        const totalDist = Math.hypot(
+          e.clientX - dragStartRef.current.x,
+          e.clientY - dragStartRef.current.y,
+        );
+        if (totalDist > 4) {
+          isDraggingRef.current = true;
+          dom.style.cursor = 'grabbing';
+        } else {
+          return;
+        }
+      }
+
+      targetYawRef.current -= dx * 0.0068;
+      targetPitchRef.current = THREE.MathUtils.clamp(
+        targetPitchRef.current + dy * 0.0056,
+        0.16,
+        1.24,
+      );
+    };
+
+    const onPointerUp = () => {
+      if (isDraggingRef.current) {
+        suppressNextClickRef.current = true;
+        dom.style.cursor = 'auto';
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 60);
+      }
+      pointerDownRef.current = false;
+      isDraggingRef.current = false;
+    };
+
+    const onClickCapture = (e: MouseEvent) => {
+      if (suppressNextClickRef.current) {
+        e.stopPropagation();
+        e.preventDefault();
+        suppressNextClickRef.current = false;
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      targetDistRef.current = THREE.MathUtils.clamp(
+        targetDistRef.current + e.deltaY * 0.0065,
+        2.1,
+        15.5,
+      );
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+
+    dom.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    dom.addEventListener('click', onClickCapture, true);
+    dom.addEventListener('wheel', onWheel, { passive: false });
+    dom.addEventListener('contextmenu', onContextMenu);
+
+    return () => {
+      dom.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      dom.removeEventListener('click', onClickCapture, true);
+      dom.removeEventListener('wheel', onWheel);
+      dom.removeEventListener('contextmenu', onContextMenu);
+      dom.style.cursor = 'auto';
+    };
+  }, [gl]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        document.activeElement instanceof HTMLInputElement ||
+        document.activeElement instanceof HTMLTextAreaElement
+      ) {
+        return;
+      }
       const key = event.key.toLowerCase();
       const isMoveKey = [
         'w',
@@ -156,6 +274,8 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
 
     const onBlur = () => {
       keysRef.current.clear();
+      pointerDownRef.current = false;
+      isDraggingRef.current = false;
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -185,6 +305,29 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     const currentFloor = store.playerFloor;
     const seated = store.activeSeat;
 
+    // Smoothly damp third-person POV orbit & zoom
+    const damp = 1 - Math.exp(-clampedDelta * 12);
+    camYawRef.current += (targetYawRef.current - camYawRef.current) * damp;
+    camPitchRef.current += (targetPitchRef.current - camPitchRef.current) * damp;
+    camDistRef.current += (targetDistRef.current - camDistRef.current) * damp;
+
+    const applyOrbitCamera = (focusHeight: number) => {
+      const horiz = Math.cos(camPitchRef.current) * camDistRef.current;
+      const vert = Math.sin(camPitchRef.current) * camDistRef.current;
+      const camX = positionRef.current.x + Math.sin(camYawRef.current) * horiz;
+      const camY = positionRef.current.y + focusHeight + vert;
+      const camZ = positionRef.current.z + Math.cos(camYawRef.current) * horiz;
+
+      desiredCamPosRef.current.set(camX, camY, camZ);
+      camera.position.lerp(desiredCamPosRef.current, Math.min(1, clampedDelta * 10));
+      cameraTargetRef.current.set(
+        positionRef.current.x,
+        positionRef.current.y + focusHeight,
+        positionRef.current.z,
+      );
+      camera.lookAt(cameraTargetRef.current);
+    };
+
     // -----------------------------------------------------------------------
     // SEATED MODE (CEO Executive Chair, Department Desk Chair, Sofa, Bench!)
     // -----------------------------------------------------------------------
@@ -202,29 +345,7 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
         playerRef.current.rotation.y = facingAngleRef.current;
       }
 
-      // Cozy front-3/4 elevated camera framing so the seated Girl-Boss CEO & desk look great!
-      const viewAngle = seated.rotationY + 0.72;
-      const camDist = 4.2;
-      const targetCamX = THREE.MathUtils.clamp(
-        positionRef.current.x + Math.sin(viewAngle) * camDist,
-        -21.0,
-        currentFloor === 0 ? 32.5 : 21.0,
-      );
-      const targetCamZ = THREE.MathUtils.clamp(
-        positionRef.current.z + Math.cos(viewAngle) * camDist,
-        -14.0,
-        currentFloor === 0 ? 22.8 : 14.0,
-      );
-
-      desiredCamPosRef.current.set(targetCamX, positionRef.current.y + 3.05, targetCamZ);
-      camera.position.lerp(desiredCamPosRef.current, Math.min(1, clampedDelta * 5.5));
-      cameraTargetRef.current.set(
-        positionRef.current.x,
-        positionRef.current.y + 0.96,
-        positionRef.current.z,
-      );
-      camera.lookAt(cameraTargetRef.current);
-
+      applyOrbitCamera(0.98);
       setNearbySeat(null);
       setNearbyInteractable(null);
       setPlayerNearElevator(false);
@@ -232,17 +353,17 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     }
 
     // -----------------------------------------------------------------------
-    // WALKING / EXPLORING MODE
+    // WALKING / EXPLORING MODE (Camera-Relative WASD + Free 360° Drag POV!)
     // -----------------------------------------------------------------------
     const keys = keysRef.current;
-    let moveX = 0;
-    let moveZ = 0;
-    if (keys.has('w') || keys.has('arrowup')) moveZ -= 1;
-    if (keys.has('s') || keys.has('arrowdown')) moveZ += 1;
-    if (keys.has('a') || keys.has('arrowleft')) moveX -= 1;
-    if (keys.has('d') || keys.has('arrowright')) moveX += 1;
+    let inputForward = 0;
+    let inputRight = 0;
+    if (keys.has('w') || keys.has('arrowup')) inputForward += 1;
+    if (keys.has('s') || keys.has('arrowdown')) inputForward -= 1;
+    if (keys.has('d') || keys.has('arrowright')) inputRight += 1;
+    if (keys.has('a') || keys.has('arrowleft')) inputRight -= 1;
 
-    const isMoving = moveX !== 0 || moveZ !== 0;
+    const isMoving = inputForward !== 0 || inputRight !== 0;
     const speed = 5.4;
 
     const nextAnim: CharacterAnimation = isMoving
@@ -284,9 +405,14 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     const { colliders } = getFloorStructure(currentFloor);
 
     if (isMoving) {
-      const length = Math.hypot(moveX, moveZ);
-      const nx = moveX / length;
-      const nz = moveZ / length;
+      // Camera-relative world movement vector on XZ plane
+      const sinYaw = Math.sin(camYawRef.current);
+      const cosYaw = Math.cos(camYawRef.current);
+      const worldX = -sinYaw * inputForward + cosYaw * inputRight;
+      const worldZ = -cosYaw * inputForward - sinYaw * inputRight;
+      const length = Math.hypot(worldX, worldZ) || 1;
+      const nx = worldX / length;
+      const nz = worldZ / length;
 
       const minX = -21.4;
       const maxX = currentFloor === 0 ? 33.2 : 21.4;
@@ -377,18 +503,7 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
       playerRef.current.rotation.y = facingAngleRef.current;
     }
 
-    desiredCamPosRef.current.set(
-      positionRef.current.x,
-      positionRef.current.y + 6.4,
-      positionRef.current.z + 5.6,
-    );
-    camera.position.lerp(desiredCamPosRef.current, Math.min(1, clampedDelta * 6));
-    cameraTargetRef.current.set(
-      positionRef.current.x,
-      positionRef.current.y + 1.12,
-      positionRef.current.z - 0.5,
-    );
-    camera.lookAt(cameraTargetRef.current);
+    applyOrbitCamera(1.22);
 
     // 1. Detect nearest sittable chair / sofa / bench / CEO chair within 2.25m
     let closestSeat: InteractiveSeat | null = null;

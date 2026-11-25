@@ -774,16 +774,16 @@ export function StylizedCharacter({
           </mesh>
         )}
 
-        {/* Crisp Faceted Leather Belt & Metallic Rectangular Buckle */}
+        {/* Crisp Faceted Leather Belt & Metallic Rectangular Buckle contoured flush to waist */}
         <mesh
           position={[0, 0.095, 0]}
-          scale={[buildScaleX * (isFem ? 0.84 : 1.0), 1, isFem ? 0.9 : 1.0]}
+          scale={[buildScaleX * (isFem ? 0.78 : 1.0), 1, isFem ? 0.62 : 0.72]}
         >
-          <cylinderGeometry args={[0.16, 0.162, 0.042, 8]} />
+          <cylinderGeometry args={[0.16, 0.162, 0.038, 8]} />
           <meshStandardMaterial color={appearance.beltColor} roughness={0.55} flatShading />
         </mesh>
-        <mesh position={[0, 0.095, isFem ? 0.102 : 0.114]}>
-          <boxGeometry args={[0.046, 0.046, 0.022]} />
+        <mesh position={[0, 0.095, isFem ? 0.095 : 0.112]}>
+          <boxGeometry args={[isFem ? 0.038 : 0.046, isFem ? 0.038 : 0.046, 0.014]} />
           <meshStandardMaterial
             color="#D4D8DF"
             metalness={0.78}
@@ -819,29 +819,38 @@ export function StylizedCharacter({
                 <meshStandardMaterial color={appearance.topColor} roughness={0.76} flatShading />
               </mesh>
 
-              {/* Inner V-Neck Dress Shirt / Camisole Panel */}
-              <mesh position={[0, isFem ? 0.34 : 0.35, isFem ? 0.115 : 0.122]}>
-                <boxGeometry args={[isFem ? 0.092 : 0.108, isFem ? 0.24 : 0.28, 0.026]} />
-                <meshStandardMaterial color={appearance.shirtColor} roughness={0.68} flatShading />
-              </mesh>
-
-              {/* Angled Sculpted Jacket Lapels */}
-              <mesh
-                position={[isFem ? -0.056 : -0.068, isFem ? 0.34 : 0.35, isFem ? 0.128 : 0.134]}
-                rotation={[0, 0.14, 0.24]}
-                castShadow
-              >
-                <boxGeometry args={[0.046, 0.25, 0.02]} />
-                <meshStandardMaterial color={appearance.topColor} roughness={0.7} flatShading />
-              </mesh>
-              <mesh
-                position={[isFem ? 0.056 : 0.068, isFem ? 0.34 : 0.35, isFem ? 0.128 : 0.134]}
-                rotation={[0, -0.14, -0.24]}
-                castShadow
-              >
-                <boxGeometry args={[0.046, 0.25, 0.02]} />
-                <meshStandardMaterial color={appearance.topColor} roughness={0.7} flatShading />
-              </mesh>
+              {/* Inner V-Neck Dress Shirt / Camisole Panel + Angled Lapels contoured flush to torso slope */}
+              {isFem ? (
+                <group position={[0, 0.362, 0.118]} rotation={[-0.36, 0, 0]}>
+                  <mesh position={[0, 0, -0.004]}>
+                    <boxGeometry args={[0.084, 0.15, 0.012]} />
+                    <meshStandardMaterial color={appearance.shirtColor} roughness={0.68} flatShading />
+                  </mesh>
+                  <mesh position={[-0.048, 0.004, 0.004]} rotation={[0, 0.12, 0.24]}>
+                    <boxGeometry args={[0.036, 0.158, 0.012]} />
+                    <meshStandardMaterial color={appearance.topColor} roughness={0.7} flatShading />
+                  </mesh>
+                  <mesh position={[0.048, 0.004, 0.004]} rotation={[0, -0.12, -0.24]}>
+                    <boxGeometry args={[0.036, 0.158, 0.012]} />
+                    <meshStandardMaterial color={appearance.topColor} roughness={0.7} flatShading />
+                  </mesh>
+                </group>
+              ) : (
+                <>
+                  <mesh position={[0, 0.35, 0.12]} rotation={[-0.12, 0, 0]}>
+                    <boxGeometry args={[0.106, 0.25, 0.02]} />
+                    <meshStandardMaterial color={appearance.shirtColor} roughness={0.68} flatShading />
+                  </mesh>
+                  <mesh position={[-0.068, 0.35, 0.13]} rotation={[-0.12, 0.14, 0.24]}>
+                    <boxGeometry args={[0.044, 0.24, 0.018]} />
+                    <meshStandardMaterial color={appearance.topColor} roughness={0.7} flatShading />
+                  </mesh>
+                  <mesh position={[0.068, 0.35, 0.13]} rotation={[-0.12, -0.14, -0.24]}>
+                    <boxGeometry args={[0.044, 0.24, 0.018]} />
+                    <meshStandardMaterial color={appearance.topColor} roughness={0.7} flatShading />
+                  </mesh>
+                </>
+              )}
 
               {/* Masculine Blazer: Folded Collar Wings + Tapered Tie + Gold Tie Clip + Pocket Square */}
               {!isFem && (
@@ -868,11 +877,7 @@ export function StylizedCharacter({
                       flatShading
                     />
                   </mesh>
-                  <mesh
-                    geometry={geos.tieBlade}
-                    position={[0, 0.465, 0.138]}
-                    castShadow
-                  >
+                  <mesh geometry={geos.tieBlade} position={[0, 0.465, 0.136]}>
                     <meshStandardMaterial
                       color={appearance.accentColor}
                       roughness={0.55}
@@ -880,7 +885,7 @@ export function StylizedCharacter({
                     />
                   </mesh>
                   {/* Crisp Metallic Tie Bar */}
-                  <mesh position={[0, 0.34, 0.149]}>
+                  <mesh position={[0, 0.34, 0.147]}>
                     <boxGeometry args={[0.042, 0.009, 0.008]} />
                     <meshStandardMaterial
                       color="#D4AF37"
@@ -890,7 +895,7 @@ export function StylizedCharacter({
                     />
                   </mesh>
                   {/* Subtle Breast Pocket Square */}
-                  <mesh position={[0.105, 0.36, 0.124]} rotation={[0, 0, -0.15]}>
+                  <mesh position={[0.105, 0.36, 0.122]} rotation={[0, 0, -0.15]}>
                     <boxGeometry args={[0.042, 0.018, 0.014]} />
                     <meshStandardMaterial
                       color={appearance.shirtColor}
@@ -906,8 +911,8 @@ export function StylizedCharacter({
           {/* TAILORED WAISTCOAT / VEST (like Screenshot_12 right guy!) */}
           {appearance.outfitStyle === 'vest' && (
             <>
-              <mesh position={[0, 0.37, 0.118]}>
-                <boxGeometry args={[0.096, 0.22, 0.026]} />
+              <mesh position={[0, 0.37, 0.116]} rotation={[-0.12, 0, 0]}>
+                <boxGeometry args={[0.096, 0.21, 0.022]} />
                 <meshStandardMaterial color={appearance.shirtColor} roughness={0.68} flatShading />
               </mesh>
               <mesh
@@ -967,32 +972,22 @@ export function StylizedCharacter({
             </>
           )}
 
-          {/* TAILORED BLOUSE (like Receptionist & Blush Blouse woman in Screenshot_13!) */}
+          {/* TAILORED BLOUSE (clean sculpted Synty blouse with folded collar points — zero vertical stick!) */}
           {appearance.outfitStyle === 'blouse' && (
             <>
-              {/* Sculpted Folded Blouse Collar Points */}
               <mesh
                 geometry={geos.collarWing}
-                position={[-0.05, 0.47, 0.082]}
-                rotation={[0.22, 0.32, 0.42]}
+                position={[-0.048, 0.468, 0.076]}
+                rotation={[0.14, 0.32, 0.42]}
               >
                 <meshStandardMaterial color={appearance.topColor} roughness={0.72} flatShading />
               </mesh>
               <mesh
                 geometry={geos.collarWing}
-                position={[0.05, 0.47, 0.082]}
-                rotation={[0.22, -0.32, -0.42]}
+                position={[0.048, 0.468, 0.076]}
+                rotation={[0.14, -0.32, -0.42]}
               >
                 <meshStandardMaterial color={appearance.topColor} roughness={0.72} flatShading />
-              </mesh>
-              {/* Crisp Center Placket Strip (subtle contrast line on white receptionist blouse!) */}
-              <mesh position={[0, 0.24, 0.128]}>
-                <boxGeometry args={[0.016, 0.33, 0.014]} />
-                <meshStandardMaterial
-                  color={appearance.topColor === '#EEF2F6' ? appearance.accentColor : appearance.topColor}
-                  roughness={0.75}
-                  flatShading
-                />
               </mesh>
             </>
           )}
@@ -1015,11 +1010,11 @@ export function StylizedCharacter({
             </>
           )}
 
-          {/* Delicate Metallic Pendant Necklace (like Screenshot_13!) */}
+          {/* Delicate Metallic Pendant Necklace contoured flush to collarbone */}
           {appearance.hasNecklace && (
-            <group position={[0, 0.456, 0.088]}>
-              <mesh position={[-0.022, 0.015, 0]} rotation={[0, 0, -0.58]}>
-                <boxGeometry args={[0.006, 0.052, 0.006]} />
+            <group position={[0, 0.448, 0.088]} rotation={[-0.36, 0, 0]}>
+              <mesh position={[-0.022, 0.014, 0]} rotation={[0, 0, -0.58]}>
+                <boxGeometry args={[0.006, 0.048, 0.005]} />
                 <meshStandardMaterial
                   color="#F1F5F9"
                   emissive="#CBD5E1"
@@ -1029,8 +1024,8 @@ export function StylizedCharacter({
                   flatShading
                 />
               </mesh>
-              <mesh position={[0.022, 0.015, 0]} rotation={[0, 0, 0.58]}>
-                <boxGeometry args={[0.006, 0.052, 0.006]} />
+              <mesh position={[0.022, 0.014, 0]} rotation={[0, 0, 0.58]}>
+                <boxGeometry args={[0.006, 0.048, 0.005]} />
                 <meshStandardMaterial
                   color="#F1F5F9"
                   emissive="#CBD5E1"
@@ -1040,8 +1035,8 @@ export function StylizedCharacter({
                   flatShading
                 />
               </mesh>
-              <mesh position={[0, -0.012, 0.005]} rotation={[0, 0, Math.PI / 4]}>
-                <boxGeometry args={[0.018, 0.018, 0.008]} />
+              <mesh position={[0, -0.01, 0.004]} rotation={[0, 0, Math.PI / 4]}>
+                <boxGeometry args={[0.016, 0.016, 0.006]} />
                 <meshStandardMaterial
                   color="#F8FAFC"
                   emissive="#E2E8F0"
@@ -1054,19 +1049,22 @@ export function StylizedCharacter({
             </group>
           )}
 
-          {/* Compact Willow HQ Staff ID Clip Badge (subtle executive clip on chest side) */}
+          {/* Compact Willow HQ Staff ID Clip Badge seated flush on chest side */}
           {appearance.hasLanyard && (
-            <group position={[isFem ? 0.082 : 0.1, 0.25, isFem ? 0.122 : 0.132]}>
+            <group
+              position={[isFem ? 0.086 : 0.1, isFem ? 0.31 : 0.25, isFem ? 0.126 : 0.132]}
+              rotation={[isFem ? -0.18 : 0, isFem ? 0.38 : 0.18, 0]}
+            >
               <mesh>
-                <boxGeometry args={[0.044, 0.056, 0.008]} />
+                <boxGeometry args={[0.042, 0.052, 0.007]} />
                 <meshStandardMaterial color="#F8FAFC" roughness={0.6} flatShading />
               </mesh>
-              <mesh position={[0, 0.015, 0.005]}>
-                <boxGeometry args={[0.038, 0.012, 0.004]} />
+              <mesh position={[0, 0.014, 0.004]}>
+                <boxGeometry args={[0.036, 0.011, 0.004]} />
                 <meshStandardMaterial color="#0EA5E9" flatShading />
               </mesh>
-              <mesh position={[0, 0.032, 0.003]}>
-                <boxGeometry args={[0.016, 0.01, 0.008]} />
+              <mesh position={[0, 0.03, 0.003]}>
+                <boxGeometry args={[0.015, 0.009, 0.007]} />
                 <meshStandardMaterial color="#475569" metalness={0.6} roughness={0.35} flatShading />
               </mesh>
             </group>
@@ -1135,16 +1133,16 @@ export function StylizedCharacter({
             {/* Sculpted 3D Low-Poly Full Beard & Mustache (like Screenshot_12!) */}
             {appearance.facialHair === 'neat-beard' && (
               <group>
-                <mesh geometry={geos.beardFull} castShadow>
+                <mesh geometry={geos.beardFull}>
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.74} flatShading />
                 </mesh>
-                <mesh geometry={geos.mustache} position={[0, -0.048, 0.116]} castShadow>
+                <mesh geometry={geos.mustache} position={[0, -0.048, 0.116]}>
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.72} flatShading />
                 </mesh>
               </group>
             )}
             {appearance.facialHair === 'mustache' && (
-              <mesh geometry={geos.mustache} position={[0, -0.048, 0.116]} castShadow>
+              <mesh geometry={geos.mustache} position={[0, -0.048, 0.116]}>
                 <meshStandardMaterial color={appearance.hairColor} roughness={0.72} flatShading />
               </mesh>
             )}
@@ -1266,19 +1264,17 @@ export function StylizedCharacter({
                 </mesh>
               </group>
             )}
-
             {/* SCULPTED FACETED HAIRSTYLES (100% Flat-Shaded Polygon Hair!) */}
-            <mesh geometry={geos.hairCap} castShadow>
+            <mesh geometry={geos.hairCap}>
               <meshStandardMaterial color={appearance.hairColor} roughness={0.68} flatShading />
             </mesh>
-
             {appearance.hairStyle === 'quiff' && (
               <group>
                 <mesh
                   geometry={geos.hairQuiff}
                   position={[0, 0.11, 0.022]}
                   rotation={[0.08, 0.12, -0.08]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
@@ -1293,7 +1289,6 @@ export function StylizedCharacter({
                 </mesh>
               </group>
             )}
-
             {appearance.hairStyle === 'sidepart' && (
               <group>
                 <mesh
@@ -1301,7 +1296,7 @@ export function StylizedCharacter({
                   position={[-0.018, 0.102, 0.015]}
                   rotation={[0.06, -0.22, 0.16]}
                   scale={[1.05, 0.78, 0.96]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
@@ -1315,7 +1310,6 @@ export function StylizedCharacter({
                 </mesh>
               </group>
             )}
-
             {appearance.hairStyle === 'longwave' && (
               <group>
                 {/* Diagonal Swept Blonde/Brunette Fringe (like Screenshot_13 left receptionist!) */}
@@ -1324,7 +1318,7 @@ export function StylizedCharacter({
                   position={[0.018, 0.1, 0.036]}
                   rotation={[0.28, -0.18, -0.26]}
                   scale={[1.04, 0.72, 0.94]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
@@ -1333,7 +1327,7 @@ export function StylizedCharacter({
                   geometry={geos.hairLockLong}
                   position={[-0.104, 0.06, 0.012]}
                   rotation={[0.06, 0.15, 0.08]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
@@ -1341,7 +1335,7 @@ export function StylizedCharacter({
                   geometry={geos.hairLockLong}
                   position={[0.104, 0.06, 0.012]}
                   rotation={[0.06, -0.15, -0.08]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
@@ -1350,13 +1344,12 @@ export function StylizedCharacter({
                   geometry={geos.hairBackCascade}
                   position={[0, 0.04, -0.106]}
                   rotation={[0.08, 0, 0]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
               </group>
             )}
-
             {appearance.hairStyle === 'bob' && (
               <group>
                 {/* Swept Side Fringe */}
@@ -1365,7 +1358,7 @@ export function StylizedCharacter({
                   position={[-0.015, 0.102, 0.032]}
                   rotation={[0.22, 0.2, 0.22]}
                   scale={[1.02, 0.74, 0.92]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
@@ -1374,7 +1367,7 @@ export function StylizedCharacter({
                   geometry={geos.hairLockBob}
                   position={[-0.106, 0.055, 0.015]}
                   rotation={[0.04, 0.14, 0.06]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
@@ -1382,7 +1375,7 @@ export function StylizedCharacter({
                   geometry={geos.hairLockBob}
                   position={[0.106, 0.055, 0.015]}
                   rotation={[0.04, -0.14, -0.06]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
@@ -1391,13 +1384,12 @@ export function StylizedCharacter({
                   geometry={geos.hairBackCascade}
                   position={[0, 0.04, -0.104]}
                   scale={[1.0, 0.64, 1.0]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
               </group>
             )}
-
             {appearance.hairStyle === 'ponytail' && (
               <group>
                 {/* Soft Face-Framing Front Bangs */}
@@ -1406,7 +1398,7 @@ export function StylizedCharacter({
                   position={[0.01, 0.098, 0.028]}
                   rotation={[0.18, -0.12, -0.16]}
                   scale={[0.96, 0.62, 0.88]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
@@ -1419,13 +1411,12 @@ export function StylizedCharacter({
                 <mesh
                   geometry={geos.hairPonytail}
                   position={[0, 0.1, -0.132]}
-                  castShadow
+                 
                 >
                   <meshStandardMaterial color={appearance.hairColor} roughness={0.66} flatShading />
                 </mesh>
               </group>
             )}
-
             {appearance.hairStyle === 'curly' && (
               <group>
                 {[
@@ -1443,7 +1434,7 @@ export function StylizedCharacter({
                     geometry={geos.hairCurlyClump}
                     position={[hx, hy, hz]}
                     rotation={[i * 0.4, i * 0.7, 0]}
-                    castShadow
+                   
                   >
                     <meshStandardMaterial color={appearance.hairColor} roughness={0.76} flatShading />
                   </mesh>
@@ -1453,7 +1444,6 @@ export function StylizedCharacter({
           </group>
         </group>
       </group>
-
       {/* Floating Emote Speech Bubble */}
       {emoteTex && (
         <sprite

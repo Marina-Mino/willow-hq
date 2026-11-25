@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   Armchair,
   Bookshelf,
@@ -43,7 +44,7 @@ import {
  * All 7 department rooms remain EMPTY of assigned AI employees initially (ready for future
  * Hermes, Gemini, OpenRouter, and Python workers) while looking richly outfitted and alive!
  */
-export function SecondFloorInterior() {
+export const SecondFloorInterior = memo(function SecondFloorInterior() {
   return (
     <group>
       {/* =================================================================== */}
@@ -548,4 +549,4 @@ export function SecondFloorInterior() {
       <RestroomInterior centerX={9.5} />
     </group>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { FloorNumber, FloorViewMode } from '../../agents/types';
@@ -234,29 +234,20 @@ function InteriorWorkplaceLights({
 }) {
   const maxVisibleFloor: FloorNumber = activeFloorView === 'all' ? 2 : activeFloorView;
   const lightColor = isSunset ? '#FFF1D0' : '#FFFBF2';
-  const floorIntensity = isSunset ? 19 : 12;
 
-  // 8 balanced warm indoor lights illuminating every wing of the active cutaway floor brightly
-  // while leaving exterior shadows deep, crisp, and dramatic!
+  // 3 wide-radius warm interior pointLights (West Wing, Central Atrium, East Wing) keep every room
+  // bright & cozy while slashing per-pixel PBR fragment shader cost by >60% vs 8 lights!
   const activeFloorLightCoords: Array<[number, number, number]> = [
-    [-16.8, 3.15, -8.5],
-    [-16.2, 3.15, 8.5],
-    [-8.5, 3.15, 0.0],
-    [-5.5, 3.15, 8.8],
-    [1.2, 3.25, -4.5],
-    [5.2, 3.15, 8.8],
-    [16.5, 3.15, -8.5],
-    [16.5, 3.15, 8.5],
+    [-14.5, 3.25, 1.5],
+    [1.0, 3.35, 1.0],
+    [15.0, 3.25, 1.5],
   ];
 
-  // Multi-floor warm interior glow lights when viewing All Floors from outside
+  // 3 balanced multi-floor interior glow lights when viewing All Floors from outside
   const allFloorLightCoords: Array<[number, number, number]> = [
-    [-12, getFloorY(0) + 2.9, 6],
-    [12, getFloorY(0) + 2.9, 6],
-    [-12, getFloorY(1) + 2.9, 6],
-    [12, getFloorY(1) + 2.9, 6],
-    [-6, getFloorY(2) + 2.9, 6],
-    [14, getFloorY(2) + 2.9, 6],
+    [-10, getFloorY(0) + 3.0, 5],
+    [11, getFloorY(1) + 3.0, 4],
+    [4, getFloorY(2) + 3.0, 6],
   ];
 
   return (
@@ -267,9 +258,9 @@ function InteriorWorkplaceLights({
               key={`all-int-${idx}`}
               position={[x, y, z]}
               color={lightColor}
-              intensity={isSunset ? 24 : 14}
-              distance={26}
-              decay={1.4}
+              intensity={isSunset ? 28 : 16}
+              distance={34}
+              decay={1.08}
             />
           ))
         : activeFloorLightCoords.map(([x, dy, z], idx) => (
@@ -277,9 +268,9 @@ function InteriorWorkplaceLights({
               key={`fl-int-${idx}`}
               position={[x, getFloorY(activeFloorView) + dy, z]}
               color={lightColor}
-              intensity={floorIntensity}
-              distance={23}
-              decay={1.4}
+              intensity={isSunset ? 24 : 14}
+              distance={34}
+              decay={1.08}
             />
           ))}
 
@@ -310,15 +301,19 @@ function InteriorWorkplaceLights({
   );
 }
 
+/**
+ * Zero-GPU-upload golden floating dust motes: splits motes into two static GPU buffers
+ * drifted smoothly via group transforms (zero per-frame Float32Array uploads!).
+ */
 function GoldenFloorDustMotes({ floor }: { floor: FloorNumber }) {
-  const pointsRef = useRef<THREE.Points>(null);
+  const layerARef = useRef<THREE.Points>(null);
+  const layerBRef = useRef<THREE.Points>(null);
   const moteTex = useMemo(() => getMoteTexture(), []);
 
-  const { basePositions, seeds, geometry } = useMemo(() => {
-    const count = 84;
-    const base = new Float32Array(count * 3);
-    const current = new Float32Array(count * 3);
-    const seedArr = new Float32Array(count);
+  const { geoA, geoB } = useMemo(() => {
+    const half = 34;
+    const posA = new Float32Array(half * 3);
+    const posB = new Float32Array(half * 3);
 
     let s = (floor + 1) * 1337;
     const rand = () => {
@@ -326,60 +321,82 @@ function GoldenFloorDustMotes({ floor }: { floor: FloorNumber }) {
       return (s - 1) / 2147483646;
     };
 
-    for (let i = 0; i < count; i += 1) {
-      const alongSouth = i % 2 === 0;
-      const x = alongSouth
-        ? (floor === 2 ? -10 : -19) + rand() * (floor === 2 ? 30 : 39)
-        : 13.0 + rand() * 8.4;
-      const z = alongSouth ? 7.8 + rand() * 6.6 : -13.0 + rand() * 26.5;
-      const y = 0.5 + rand() * 2.55;
-      base[i * 3] = x;
-      base[i * 3 + 1] = y;
-      base[i * 3 + 2] = z;
-      current[i * 3] = x;
-      current[i * 3 + 1] = y;
-      current[i * 3 + 2] = z;
-      seedArr[i] = rand() * Math.PI * 2;
-    }
+    const fill = (arr: Float32Array) => {
+      for (let i = 0; i < half; i += 1) {
+        const alongSouth = i % 2 === 0;
+        arr[i * 3] = alongSouth
+          ? (floor === 2 ? -10 : -19) + rand() * (floor === 2 ? 30 : 39)
+          : 13.0 + rand() * 8.4;
+        arr[i * 3 + 1] = 0.5 + rand() * 2.55;
+        arr[i * 3 + 2] = alongSouth ? 7.8 + rand() * 6.6 : -13.0 + rand() * 26.5;
+      }
+    };
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(current, 3));
-    return { basePositions: base, seeds: seedArr, geometry: geo };
+    fill(posA);
+    fill(posB);
+
+    const a = new THREE.BufferGeometry();
+    a.setAttribute('position', new THREE.BufferAttribute(posA, 3));
+    const b = new THREE.BufferGeometry();
+    b.setAttribute('position', new THREE.BufferAttribute(posB, 3));
+    return { geoA: a, geoB: b };
   }, [floor]);
 
   useFrame(({ clock }) => {
-    const pts = pointsRef.current;
-    if (!pts) return;
-    const posAttr = pts.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const arr = posAttr.array as Float32Array;
     const t = clock.getElapsedTime();
-
-    for (let i = 0; i < seeds.length; i += 1) {
-      const phase = seeds[i];
-      arr[i * 3] = basePositions[i * 3] + Math.sin(t * 0.35 + phase) * 0.34;
-      arr[i * 3 + 1] = basePositions[i * 3 + 1] + Math.sin(t * 0.48 + phase * 1.7) * 0.24;
-      arr[i * 3 + 2] = basePositions[i * 3 + 2] + Math.cos(t * 0.3 + phase * 1.3) * 0.3;
+    if (layerARef.current) {
+      layerARef.current.position.set(
+        Math.sin(t * 0.34 + floor) * 0.28,
+        Math.sin(t * 0.48 + floor * 1.4) * 0.18,
+        Math.cos(t * 0.28 + floor) * 0.24,
+      );
     }
-    posAttr.needsUpdate = true;
+    if (layerBRef.current) {
+      layerBRef.current.position.set(
+        Math.cos(t * 0.31 + floor + 1.8) * 0.26,
+        Math.cos(t * 0.44 + floor) * 0.16,
+        Math.sin(t * 0.36 + floor + 0.9) * 0.22,
+      );
+    }
   });
 
   return (
-    <points ref={pointsRef} geometry={geometry} raycast={() => null}>
-      <pointsMaterial
-        map={moteTex}
-        color="#FFF0A8"
-        size={0.21}
-        transparent
-        opacity={0.9}
-        depthWrite={false}
-        blending={THREE.AdditiveBlending}
-        sizeAttenuation
-      />
-    </points>
+    <group>
+      <points ref={layerARef} geometry={geoA} raycast={() => null}>
+        <pointsMaterial
+          map={moteTex}
+          color="#FFF0A8"
+          size={0.21}
+          transparent
+          opacity={0.88}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          sizeAttenuation
+        />
+      </points>
+      <points ref={layerBRef} geometry={geoB} raycast={() => null}>
+        <pointsMaterial
+          map={moteTex}
+          color="#FFE394"
+          size={0.18}
+          transparent
+          opacity={0.78}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          sizeAttenuation
+        />
+      </points>
+    </group>
   );
 }
 
-function FloorGoldenSunbeams({ floor }: { floor: FloorNumber }) {
+function FloorGoldenSunbeams({
+  floor,
+  showMotes,
+}: {
+  floor: FloorNumber;
+  showMotes: boolean;
+}) {
   const shaftTex = useMemo(() => getSunbeamShaftTexture(), []);
   const patchTex = useMemo(() => getFloorSunPatchTexture(), []);
   const shaftGroupRef = useRef<THREE.Group>(null);
@@ -396,7 +413,6 @@ function FloorGoldenSunbeams({ floor }: { floor: FloorNumber }) {
       <group ref={shaftGroupRef}>
         {beams.map((beam, idx) => {
           const isSouth = beam.side === 'south';
-          // Piercing inward diagonal along the low SE golden sun vector (-X, -Z)
           const baseYaw = isSouth ? 0.56 : Math.PI / 2 - 0.56;
           return (
             <group key={idx} position={beam.pos}>
@@ -463,7 +479,7 @@ function FloorGoldenSunbeams({ floor }: { floor: FloorNumber }) {
       })}
 
       {/* Floating golden light motes dancing inside the piercing sunbeams */}
-      <GoldenFloorDustMotes floor={floor} />
+      {showMotes && <GoldenFloorDustMotes floor={floor} />}
     </group>
   );
 }
@@ -471,16 +487,15 @@ function FloorGoldenSunbeams({ floor }: { floor: FloorNumber }) {
 /**
  * Dramatic Golden Sunset & Bright Cozy Interior Lighting Rig for Willow Headquarters:
  * - Strong low-angle outdoor sunset sun casting deep, crisp shadows & window-mullion grids
- * - Fiercer, longer volumetric golden window sunbeams, floor light pools & dancing dust motes
- * - Bright warm interior workplace lights + physical glowing wall sconces illuminating all rooms
+ * - Piercing volumetric golden window sunbeams, floor light pools & zero-upload dust motes
+ * - Optimized 3-point warm interior lighting + glowing wall sconces illuminating all rooms smoothly
  */
-export function GoldenSunsetAtmosphere({
+export const GoldenSunsetAtmosphere = memo(function GoldenSunsetAtmosphere({
   mood,
   activeFloorView,
 }: GoldenSunsetAtmosphereProps) {
   const skyTex = useMemo(() => getSunsetSkyTexture(), []);
   const isSunset = mood === 'sunset';
-  const maxVisibleFloor: FloorNumber = activeFloorView === 'all' ? 2 : activeFloorView;
 
   return (
     <group>
@@ -494,21 +509,21 @@ export function GoldenSunsetAtmosphere({
 
           {/* Deeper Golden-Hour Sunset Sky Dome with glowing low sun orb */}
           <mesh position={[0, 12, 0]} raycast={() => null}>
-            <sphereGeometry args={[178, 24, 16]} />
+            <sphereGeometry args={[178, 20, 14]} />
             <meshBasicMaterial map={skyTex} side={THREE.BackSide} fog={false} depthWrite={false} />
           </mesh>
 
-          {/* Lower global flat fill so outdoor sunset shadows stay deep, rich, and dramatic */}
-          <ambientLight intensity={0.22} color="#FFDFB0" />
-          <hemisphereLight args={['#FFCA7A', '#6D4B2E', 0.32]} />
+          {/* Balanced low ambient so outdoor shadows stay dramatic while interiors stay warm & clear */}
+          <ambientLight intensity={0.28} color="#FFE4BD" />
+          <hemisphereLight args={['#FFD18A', '#755233', 0.36]} />
 
-          {/* Piercing Low-Angle Golden Sunset Sun — strong warm key light & razor-crisp shadows */}
+          {/* Piercing Low-Angle Golden Sunset Sun — crisp shadows with optimized 1536x1536 map */}
           <directionalLight
             position={[52, 17.5, 34]}
-            intensity={3.3}
+            intensity={3.25}
             color="#FFBC58"
             castShadow
-            shadow-mapSize={[2048, 2048]}
+            shadow-mapSize={[1536, 1536]}
             shadow-camera-left={-38}
             shadow-camera-right={38}
             shadow-camera-top={30}
@@ -517,27 +532,26 @@ export function GoldenSunsetAtmosphere({
             shadow-normalBias={0.028}
           />
           {/* Subtle cool twilight rim fill from NW for rich warm/cool cinematic shadow contrast */}
-          <directionalLight position={[-32, 16, -28]} intensity={0.2} color="#90B0E6" />
+          <directionalLight position={[-32, 16, -28]} intensity={0.22} color="#90B0E6" />
 
-          {/* Fierce Volumetric Window Sunbeams, Floor Sun-Pools & Dust Motes on visible floors */}
-          {([0, 1, 2] as const).map((floor) =>
-            floor <= maxVisibleFloor ? (
-              <FloorGoldenSunbeams key={floor} floor={floor} />
-            ) : null,
-          )}
+          {/* Piercing Volumetric Window Sunbeams & Floor Sun-Pools on active visible floor */}
+          <FloorGoldenSunbeams
+            floor={activeFloorView === 'all' ? 0 : activeFloorView}
+            showMotes
+          />
         </>
       ) : (
         <>
           <color attach="background" args={['#97D2F5']} />
           <fog attach="fog" args={['#97D2F5', 78, 170]} />
-          <ambientLight intensity={0.5} color="#FFF3E0" />
-          <hemisphereLight args={['#DDEFFA', '#8F8474', 0.5]} />
+          <ambientLight intensity={0.54} color="#FFF3E0" />
+          <hemisphereLight args={['#DDEFFA', '#8F8474', 0.52]} />
           <directionalLight
             position={[32, 44, 34]}
             intensity={1.55}
             color="#FFEDD4"
             castShadow
-            shadow-mapSize={[2048, 2048]}
+            shadow-mapSize={[1536, 1536]}
             shadow-camera-left={-42}
             shadow-camera-right={42}
             shadow-camera-top={34}
@@ -549,4 +563,4 @@ export function GoldenSunsetAtmosphere({
       )}
     </group>
   );
-}
+});

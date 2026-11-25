@@ -27,6 +27,7 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
     if (!controls) return;
     const onUserStart = () => {
       isGlidingRef.current = false;
+      controls.enableDamping = true;
     };
     controls.addEventListener('start', onUserStart);
     return () => {
@@ -36,8 +37,19 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
 
   useEffect(() => {
     if (cameraFocusTarget) {
-      desiredPosRef.current.set(...cameraFocusTarget.position);
-      desiredLookRef.current.set(...cameraFocusTarget.lookAt);
+      const [dx, dy, dz] = cameraFocusTarget.position;
+      const [lx, ly, lz] = cameraFocusTarget.lookAt;
+      // When jumping across storeys (e.g. F1 -> F3 Staff Zoom), start glide neatly on the target floor
+      // instead of flying straight up through floor slabs and desks!
+      if (Math.abs(camera.position.y - dy) > 3.5) {
+        camera.position.set(dx + 2.8, dy + 2.4, dz + 2.8);
+        if (controlsRef.current) {
+          controlsRef.current.target.set(lx, ly, lz);
+          controlsRef.current.update();
+        }
+      }
+      desiredPosRef.current.set(dx, dy, dz);
+      desiredLookRef.current.set(lx, ly, lz);
       isGlidingRef.current = true;
       return;
     }
@@ -71,8 +83,9 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
   useFrame((_, delta) => {
     if (!isGlidingRef.current) return;
     const controls = controlsRef.current;
-    const alpha = 1 - Math.exp(-Math.min(delta, 0.08) * 7.5);
+    const alpha = 1 - Math.exp(-Math.min(delta, 0.08) * 9.0);
 
+    if (controls) controls.enableDamping = false;
     camera.position.lerp(desiredPosRef.current, alpha);
     if (controls) {
       controls.target.lerp(desiredLookRef.current, alpha);
@@ -88,6 +101,7 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
       if (controls) {
         controls.target.copy(desiredLookRef.current);
         controls.update();
+        controls.enableDamping = true;
       }
       isGlidingRef.current = false;
     }
@@ -120,17 +134,16 @@ export function OfficeScene() {
   const lightingMood = useOfficeStore((s) => s.lightingMood);
   const showRoomLabels = useOfficeStore((s) => s.showRoomLabels);
   const selectedTarget = useOfficeStore((s) => s.selectedTarget);
-  const activeSeat = useOfficeStore((s) => s.activeSeat);
-  const nearbySeat = useOfficeStore((s) => s.nearbySeat);
   const selectAgent = useOfficeStore((s) => s.selectAgent);
   const selectRoom = useOfficeStore((s) => s.selectRoom);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
-  const sitInSeat = useOfficeStore((s) => s.sitInSeat);
   const clearSelection = useOfficeStore((s) => s.clearSelection);
 
   return (
     <Canvas
       shadows
+      dpr={[1, 1.5]}
+      gl={{ antialias: true, powerPreference: 'high-performance' }}
       camera={{ position: [44, 34, 46], fov: 42, near: 0.2, far: 260 }}
       onPointerMissed={() => clearSelection()}
       className="h-full w-full"
@@ -155,9 +168,6 @@ export function OfficeScene() {
         workstations={workstations}
         activeFloorView={activeFloorView}
         interactionMode={interactionMode}
-        activeSeatId={activeSeat?.id ?? null}
-        nearbySeatId={nearbySeat?.id ?? null}
-        onSitInSeat={sitInSeat}
       />
 
       {/* Articulated Stylized Employees & Reusable Lively Agent Avatars */}

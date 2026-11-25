@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { Agent, AgentStatus, FloorNumber, FloorViewMode, Workstation } from '../../agents/types';
@@ -51,7 +51,7 @@ interface DiscreteVisualSnapshot {
  * - Updates world position & facing rotation smoothly every frame via Three.js ref (zero React re-renders!)
  * - Only triggers lightweight React state updates when discrete animation/floor/activity changes.
  */
-function LiveSimulatedAgent({
+const LiveSimulatedAgent = memo(function LiveSimulatedAgent({
   agent,
   index,
   workstations,
@@ -173,13 +173,13 @@ function LiveSimulatedAgent({
       )}
     </group>
   );
-}
+});
 
 /**
  * Renders all registered and simulated characters across Willow Headquarters
  * and steps the Stage 5 autonomous office life simulation + animated displays.
  */
-export function OfficeCharactersLayer({
+export const OfficeCharactersLayer = memo(function OfficeCharactersLayer({
   agents,
   workstations,
   activeFloorView,
@@ -215,4 +215,4 @@ export function OfficeCharactersLayer({
       ))}
     </group>
   );
-}
+});

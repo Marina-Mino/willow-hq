@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { getBadgeTexture } from '../materials/labelTextures';
 
@@ -16,9 +16,9 @@ interface LabelSpriteProps {
 
 /**
  * Pure-WebGL billboard label rendered via cached CanvasTexture.
- * Stays naturally behind React HUD overlays and avoids ReactDOM portal churn.
+ * Stays naturally behind React HUD overlays and unmounts cleanly when hidden.
  */
-export function LabelSprite({
+export const LabelSprite = memo(function LabelSprite({
   position,
   title,
   subtitle,
@@ -34,8 +34,10 @@ export function LabelSprite({
     [title, subtitle, accentColor, selected, variant],
   );
 
+  if (!visible) return null;
+
   const spriteScale: [number, number, number] =
-    scale ?? (variant === 'sign' ? [8.4, 2.1, 1] : [4.6, 1.3, 1]);
+    scale ?? (variant === 'sign' ? [8.4, 2.1, 1] : [3.8, 1.04, 1]);
 
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
     if (!onClick) return;
@@ -47,7 +49,6 @@ export function LabelSprite({
     <sprite
       position={position}
       scale={spriteScale}
-      visible={visible}
       onClick={handleClick}
       onPointerOver={
         onClick
@@ -68,4 +69,4 @@ export function LabelSprite({
       <spriteMaterial map={texture} transparent depthTest={false} />
     </sprite>
   );
-}
+});

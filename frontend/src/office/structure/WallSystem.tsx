@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import type { FloorNumber } from '../../agents/types';
 import {
   BUILDING_CONFIG,
@@ -13,6 +13,8 @@ interface WallSystemProps {
   floor: FloorNumber;
   /** Slight height reduction when viewing a single floor cutaway makes interiors even easier to inspect. */
   isCutawayTop: boolean;
+  /** Skip hidden interior partitions/doors on lower floors buried beneath a solid upper floor slab. */
+  exteriorOnly?: boolean;
 }
 
 const FULL_H = BUILDING_CONFIG.wallHeight; // 4.22m
@@ -299,13 +301,35 @@ function DoorwayFrame({
  * Renders all deduplicated walls, sunlit windows with Venetian blinds, frosted glass
  * department partitions, EXIT signs, badge readers, Sky Terrace railings, and door frames.
  */
-export function WallSystem({ floor, isCutawayTop }: WallSystemProps) {
+export const WallSystem = memo(function WallSystem({
+  floor,
+  isCutawayTop,
+  exteriorOnly = false,
+}: WallSystemProps) {
   const { walls, doors } = useMemo(() => getFloorStructure(floor), [floor]);
   const isExecutive = floor === 2;
 
+  const visibleWalls = useMemo(
+    () =>
+      exteriorOnly
+        ? walls.filter(
+            (w) =>
+              w.kind === 'exterior-window' ||
+              w.kind === 'exterior-solid' ||
+              w.kind === 'terrace-railing',
+          )
+        : walls,
+    [walls, exteriorOnly],
+  );
+
+  const visibleDoors = useMemo(
+    () => (exteriorOnly ? doors.filter((d) => d.isExterior) : doors),
+    [doors, exteriorOnly],
+  );
+
   return (
     <group>
-      {walls.map((wall) => (
+      {visibleWalls.map((wall) => (
         <StructuralWallSegment
           key={wall.id}
           wall={wall}
@@ -313,7 +337,7 @@ export function WallSystem({ floor, isCutawayTop }: WallSystemProps) {
           isCutawayTop={isCutawayTop}
         />
       ))}
-      {doors.map((door) => (
+      {visibleDoors.map((door) => (
         <DoorwayFrame
           key={door.id}
           door={door}
@@ -323,4 +347,4 @@ export function WallSystem({ floor, isCutawayTop }: WallSystemProps) {
       ))}
     </group>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { getPolygonPropGeometries } from '../furniture/polygonPropBuilder';
@@ -295,7 +295,7 @@ function GardenBollardLight({ position }: { position: [number, number, number] }
  * Faceted Willow, Oak & Blossom trees, stone walkways, boulders, slatted wood pergola,
  * patio cafe umbrellas, flower beds, and warm garden bollards.
  */
-export function GardenArea() {
+export const GardenArea = memo(function GardenArea() {
   const mats = getHqMaterials();
 
   return (
@@ -397,4 +397,4 @@ export function GardenArea() {
       ))}
     </group>
   );
-}
+});

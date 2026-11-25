@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { BUILDING_CONFIG, VERTICAL_CORE } from '../blueprint';
 import { getHqMaterials } from '../materials/hqMaterials';
 
@@ -20,7 +20,7 @@ const RUN_LEN = 4.0; // Z from -9.0 to -13.0
  * - Mid-landing (X: -5.8..-1.2, Z: -14.8..-13.0): flat at baseY + 2.25
  * - Flight 2 (East, X: -3.35..-1.25): ascends North->South (Z: -13 -> -9) from baseY + 2.25 to baseY + 4.5
  */
-export function SwitchbackStaircase({ baseY }: SwitchbackStaircaseProps) {
+export const SwitchbackStaircase = memo(function SwitchbackStaircase({ baseY }: SwitchbackStaircaseProps) {
   const mats = getHqMaterials();
   const core = VERTICAL_CORE.stairs;
   const centerX = (core.minX + core.maxX) / 2; // -3.5
@@ -168,4 +168,4 @@ export function SwitchbackStaircase({ baseY }: SwitchbackStaircaseProps) {
       </mesh>
     </group>
   );
-}
+});

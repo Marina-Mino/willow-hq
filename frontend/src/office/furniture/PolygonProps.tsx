@@ -20,7 +20,7 @@ export function TakeawayCoffeeCup({
   const geos = useMemo(() => getPolygonPropGeometries(), []);
   return (
     <group position={position} scale={scale}>
-      <mesh geometry={geos.coffeeCup} castShadow>
+      <mesh geometry={geos.coffeeCup}>
         <meshStandardMaterial color={cupColor} roughness={0.62} flatShading />
       </mesh>
       {/* Cardboard heat sleeve */}
@@ -44,7 +44,7 @@ export function PenCup({
 }) {
   return (
     <group position={position}>
-      <mesh position={[0, 0.055, 0]} castShadow>
+      <mesh position={[0, 0.055, 0]}>
         <cylinderGeometry args={[0.044, 0.04, 0.11, 7]} />
         <meshStandardMaterial color={cupColor} roughness={0.55} flatShading />
       </mesh>
@@ -74,20 +74,20 @@ export function ArticulatedDeskLamp({
 }) {
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh position={[0, 0.015, 0]} castShadow>
+      <mesh position={[0, 0.015, 0]}>
         <cylinderGeometry args={[0.09, 0.1, 0.03, 7]} />
         <meshStandardMaterial color={color} roughness={0.45} flatShading />
       </mesh>
-      <mesh position={[0, 0.15, -0.03]} rotation={[-0.25, 0, 0]} castShadow>
+      <mesh position={[0, 0.15, -0.03]} rotation={[-0.25, 0, 0]}>
         <boxGeometry args={[0.022, 0.28, 0.022]} />
         <meshStandardMaterial color={color} roughness={0.45} flatShading />
       </mesh>
-      <mesh position={[0, 0.31, 0.04]} rotation={[0.55, 0, 0]} castShadow>
+      <mesh position={[0, 0.31, 0.04]} rotation={[0.55, 0, 0]}>
         <boxGeometry args={[0.02, 0.24, 0.02]} />
         <meshStandardMaterial color={color} roughness={0.45} flatShading />
       </mesh>
       {/* Lamp shade + warm bulb */}
-      <mesh position={[0, 0.35, 0.15]} rotation={[0.48, 0, 0]} castShadow>
+      <mesh position={[0, 0.35, 0.15]} rotation={[0.48, 0, 0]}>
         <coneGeometry args={[0.085, 0.12, 7]} />
         <meshStandardMaterial color={color} roughness={0.42} flatShading />
       </mesh>
@@ -167,7 +167,7 @@ export function RgbPcTower({
 }) {
   return (
     <group position={position}>
-      <mesh position={[0, 0.27, 0]} castShadow>
+      <mesh position={[0, 0.27, 0]}>
         <boxGeometry args={[0.24, 0.54, 0.48]} />
         <meshStandardMaterial color="#232830" roughness={0.45} metalness={0.3} flatShading />
       </mesh>
@@ -198,7 +198,7 @@ export function TrashCanWithPapers({ position }: { position: [number, number, nu
   const geos = useMemo(() => getPolygonPropGeometries(), []);
   return (
     <group position={position}>
-      <mesh geometry={geos.trashBin} castShadow>
+      <mesh geometry={geos.trashBin}>
         <meshStandardMaterial color="#4B5563" roughness={0.68} flatShading />
       </mesh>
       {/* White liner rim */}
@@ -233,16 +233,16 @@ export function CardboardArchiveBox({
 }) {
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh position={[0, 0.18, 0]} castShadow receiveShadow>
+      <mesh position={[0, 0.18, 0]} receiveShadow>
         <boxGeometry args={[0.52, 0.36, 0.42]} />
         <meshStandardMaterial color="#B58B5E" roughness={0.88} flatShading />
       </mesh>
       {/* Open angled cardboard flaps */}
-      <mesh position={[-0.31, 0.41, 0]} rotation={[0, 0, 0.65]} castShadow>
+      <mesh position={[-0.31, 0.41, 0]} rotation={[0, 0, 0.65]}>
         <boxGeometry args={[0.2, 0.016, 0.42]} />
         <meshStandardMaterial color="#C69C6D" roughness={0.88} flatShading />
       </mesh>
-      <mesh position={[0.31, 0.41, 0]} rotation={[0, 0, -0.65]} castShadow>
+      <mesh position={[0.31, 0.41, 0]} rotation={[0, 0, -0.65]}>
         <boxGeometry args={[0.2, 0.016, 0.42]} />
         <meshStandardMaterial color="#C69C6D" roughness={0.88} flatShading />
       </mesh>
@@ -266,7 +266,7 @@ export function NeonCactusLamp({ position }: { position: [number, number, number
   return (
     <group position={position}>
       {/* Faceted ceramic base */}
-      <mesh position={[0, 0.07, 0]} castShadow>
+      <mesh position={[0, 0.07, 0]}>
         <cylinderGeometry args={[0.095, 0.08, 0.14, 6]} />
         <meshStandardMaterial color="#8B735B" roughness={0.8} flatShading />
       </mesh>
@@ -315,7 +315,7 @@ export function FacetedGlobe({ position }: { position: [number, number, number] 
         <cylinderGeometry args={[0.018, 0.022, 0.14, 6]} />
         <meshStandardMaterial color="#64748B" roughness={0.45} metalness={0.5} flatShading />
       </mesh>
-      <mesh position={[0, 0.27, 0]} rotation={[0.3, 0.5, 0.25]} geometry={geos.globeSphere} castShadow>
+      <mesh position={[0, 0.27, 0]} rotation={[0.3, 0.5, 0.25]} geometry={geos.globeSphere}>
         <meshStandardMaterial color="#4B7EA1" roughness={0.65} flatShading />
       </mesh>
       {/* Faceted green continent patches */}
@@ -343,7 +343,7 @@ export function NewtonsCradle({
 }) {
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh position={[0, 0.02, 0]} castShadow>
+      <mesh position={[0, 0.02, 0]}>
         <boxGeometry args={[0.28, 0.04, 0.16]} />
         <meshStandardMaterial color="#272D36" roughness={0.5} flatShading />
       </mesh>
@@ -390,7 +390,7 @@ export function MiniShuttleModel({
         <meshStandardMaterial color="#94A3B8" metalness={0.6} flatShading />
       </mesh>
       <group position={[0.01, 0.14, 0]} rotation={[0.25, 0.2, -0.25]}>
-        <mesh castShadow>
+        <mesh>
           <boxGeometry args={[0.24, 0.048, 0.055]} />
           <meshStandardMaterial color="#F8FAFC" roughness={0.45} flatShading />
         </mesh>
@@ -531,7 +531,7 @@ export function MeetingTableClutter({
     <group position={[0, y, 0]}>
       {/* Center spider conference speakerphone */}
       <group position={[0, 0.03, 0]}>
-        <mesh castShadow>
+        <mesh>
           <cylinderGeometry args={[0.14, 0.2, 0.055, 6]} />
           <meshStandardMaterial color="#272E38" roughness={0.5} flatShading />
         </mesh>
@@ -1128,7 +1128,7 @@ export function WallClock({
 }) {
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.26, 0.26, 0.06, 12]} />
         <meshStandardMaterial color="#272D36" roughness={0.5} flatShading />
       </mesh>
@@ -1162,7 +1162,7 @@ export function Dartboard({
   const dartTex = useMemo(() => getScreenTexture('dartboard'), []);
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.32, 0.32, 0.05, 12]} />
         <meshStandardMaterial color="#232932" roughness={0.75} flatShading />
       </mesh>
@@ -1180,7 +1180,7 @@ export function Dartboard({
 export function FireExtinguisher({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
-      <mesh position={[0, 0.28, 0]} castShadow>
+      <mesh position={[0, 0.28, 0]}>
         <cylinderGeometry args={[0.085, 0.085, 0.52, 8]} />
         <meshStandardMaterial color="#C83E37" roughness={0.38} flatShading />
       </mesh>
@@ -1208,11 +1208,11 @@ export function WetFloorSign({
 }) {
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh position={[0, 0.34, 0.11]} rotation={[-0.24, 0, 0]} castShadow>
+      <mesh position={[0, 0.34, 0.11]} rotation={[-0.24, 0, 0]}>
         <boxGeometry args={[0.34, 0.68, 0.03]} />
         <meshStandardMaterial color="#EAB308" roughness={0.55} flatShading />
       </mesh>
-      <mesh position={[0, 0.34, -0.11]} rotation={[0.24, 0, 0]} castShadow>
+      <mesh position={[0, 0.34, -0.11]} rotation={[0.24, 0, 0]}>
         <boxGeometry args={[0.34, 0.68, 0.03]} />
         <meshStandardMaterial color="#EAB308" roughness={0.55} flatShading />
       </mesh>

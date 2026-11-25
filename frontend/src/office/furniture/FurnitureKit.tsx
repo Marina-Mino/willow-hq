@@ -1,6 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import type * as THREE from 'three';
+import { memo, useMemo, useState } from 'react';
+import type { ThreeEvent } from '@react-three/fiber';
 import type { Workstation } from '../../agents/types';
 import { getScreenTexture, type ScreenTheme } from '../materials/screenTextures';
 import { getPolygonPropGeometries } from './polygonPropBuilder';
@@ -24,7 +23,27 @@ import {
  * Every piece uses flat-shaded faceted geometry, warm wood/metal materials, and lived-in detail.
  */
 
-export function PottedPlant({
+const SNAKE_BLADES = [
+  { rotY: 0.2, tilt: 0.08, s: 1.0, col: '#5C8F52' },
+  { rotY: 1.3, tilt: 0.14, s: 0.92, col: '#487A42' },
+  { rotY: 2.4, tilt: 0.12, s: 1.08, col: '#6EA360' },
+  { rotY: 3.5, tilt: 0.1, s: 0.85, col: '#5C8F52' },
+  { rotY: 4.6, tilt: 0.16, s: 0.96, col: '#4E8248' },
+  { rotY: 5.5, tilt: 0.06, s: 1.12, col: '#6EA360' },
+];
+
+const PALM_FRONDS = [
+  { rotY: 0.1, tilt: 0.22, s: 1.05, col: '#6FA355' },
+  { rotY: 1.15, tilt: 0.3, s: 0.96, col: '#588C43' },
+  { rotY: 2.2, tilt: 0.2, s: 1.1, col: '#7BB05F' },
+  { rotY: 3.25, tilt: 0.28, s: 0.94, col: '#52853E' },
+  { rotY: 4.3, tilt: 0.24, s: 1.02, col: '#6FA355' },
+  { rotY: 5.35, tilt: 0.32, s: 0.9, col: '#5F944A' },
+  { rotY: 0.65, tilt: -0.05, s: 0.72, col: '#84B867' },
+  { rotY: 3.75, tilt: -0.04, s: 0.7, col: '#7BB05F' },
+];
+
+export const PottedPlant = memo(function PottedPlant({
   position,
   scale = 1,
   potColor = '#D6D1C7',
@@ -36,25 +55,8 @@ export function PottedPlant({
   variant?: 'palm' | 'snake';
 }) {
   const geos = useMemo(() => getPolygonPropGeometries(), []);
-  const palmCrownRef = useRef<THREE.Group>(null);
-  const swayPhase = position[0] * 0.41 + position[2] * 0.31;
-
-  useFrame(({ clock }) => {
-    if (variant !== 'palm' || !palmCrownRef.current) return;
-    const t = clock.getElapsedTime();
-    palmCrownRef.current.rotation.z = Math.sin(t * 0.85 + swayPhase) * 0.018;
-    palmCrownRef.current.rotation.x = Math.cos(t * 0.7 + swayPhase) * 0.014;
-  });
 
   if (variant === 'snake') {
-    const blades = [
-      { rotY: 0.2, tilt: 0.08, s: 1.0, col: '#5C8F52' },
-      { rotY: 1.3, tilt: 0.14, s: 0.92, col: '#487A42' },
-      { rotY: 2.4, tilt: 0.12, s: 1.08, col: '#6EA360' },
-      { rotY: 3.5, tilt: 0.1, s: 0.85, col: '#5C8F52' },
-      { rotY: 4.6, tilt: 0.16, s: 0.96, col: '#4E8248' },
-      { rotY: 5.5, tilt: 0.06, s: 1.12, col: '#6EA360' },
-    ];
     return (
       <group position={position} scale={scale}>
         <mesh geometry={geos.planterPot} castShadow receiveShadow>
@@ -64,9 +66,14 @@ export function PottedPlant({
           <cylinderGeometry args={[0.25, 0.25, 0.04, 6]} />
           <meshStandardMaterial color="#4E3829" roughness={0.95} flatShading />
         </mesh>
-        {blades.map((b, i) => (
-          <group key={i} position={[Math.cos(b.rotY) * 0.08, 0.44, Math.sin(b.rotY) * 0.08]} rotation={[b.tilt, b.rotY, 0]} scale={[1, b.s, 1]}>
-            <mesh geometry={geos.snakeLeaf} castShadow>
+        {SNAKE_BLADES.map((b, i) => (
+          <group
+            key={i}
+            position={[Math.cos(b.rotY) * 0.08, 0.44, Math.sin(b.rotY) * 0.08]}
+            rotation={[b.tilt, b.rotY, 0]}
+            scale={[1, b.s, 1]}
+          >
+            <mesh geometry={geos.snakeLeaf}>
               <meshStandardMaterial color={b.col} roughness={0.76} flatShading />
             </mesh>
           </group>
@@ -74,18 +81,6 @@ export function PottedPlant({
       </group>
     );
   }
-
-  // Signature Synty Faceted Arching Indoor Palm (Screenshot_05 & Screenshot_11!)
-  const fronds = [
-    { rotY: 0.1, tilt: 0.22, s: 1.05, col: '#6FA355' },
-    { rotY: 1.15, tilt: 0.3, s: 0.96, col: '#588C43' },
-    { rotY: 2.2, tilt: 0.2, s: 1.1, col: '#7BB05F' },
-    { rotY: 3.25, tilt: 0.28, s: 0.94, col: '#52853E' },
-    { rotY: 4.3, tilt: 0.24, s: 1.02, col: '#6FA355' },
-    { rotY: 5.35, tilt: 0.32, s: 0.9, col: '#5F944A' },
-    { rotY: 0.65, tilt: -0.05, s: 0.72, col: '#84B867' },
-    { rotY: 3.75, tilt: -0.04, s: 0.7, col: '#7BB05F' },
-  ];
 
   return (
     <group position={position} scale={scale}>
@@ -96,16 +91,14 @@ export function PottedPlant({
         <cylinderGeometry args={[0.25, 0.25, 0.04, 6]} />
         <meshStandardMaterial color="#4E3829" roughness={0.95} flatShading />
       </mesh>
-      {/* Faceted Palm Stem */}
       <mesh position={[0, 0.76, 0]} castShadow>
         <cylinderGeometry args={[0.042, 0.068, 0.68, 5]} />
         <meshStandardMaterial color="#7C5C42" roughness={0.86} flatShading />
       </mesh>
-      {/* Radiating Arching Faceted Palm Fronds with subtle indoor air sway */}
-      <group ref={palmCrownRef} position={[0, 1.02, 0]}>
-        {fronds.map((f, idx) => (
+      <group position={[0, 1.02, 0]}>
+        {PALM_FRONDS.map((f, idx) => (
           <group key={idx} rotation={[f.tilt, f.rotY, 0]} scale={[f.s, f.s, f.s]}>
-            <mesh geometry={geos.palmFrond} castShadow>
+            <mesh geometry={geos.palmFrond}>
               <meshStandardMaterial color={f.col} roughness={0.78} flatShading />
             </mesh>
           </group>
@@ -113,7 +106,7 @@ export function PottedPlant({
       </group>
     </group>
   );
-}
+});
 
 export function DisplayBoard({
   position,
@@ -342,11 +335,11 @@ export function Sofa({
       {/* Angled Cozy Throw Pillows on multi-seat sofas */}
       {cushionCount >= 2 && (
         <>
-          <mesh position={[-innerW / 2 + 0.22, 0.56, -0.06]} rotation={[0.14, 0.4, 0.18]} castShadow>
+          <mesh position={[-innerW / 2 + 0.22, 0.56, -0.06]} rotation={[0.14, 0.4, 0.18]}>
             <boxGeometry args={[0.3, 0.28, 0.11]} />
             <meshStandardMaterial color={pillowColor} roughness={0.88} flatShading />
           </mesh>
-          <mesh position={[innerW / 2 - 0.22, 0.56, -0.06]} rotation={[0.14, -0.35, -0.16]} castShadow>
+          <mesh position={[innerW / 2 - 0.22, 0.56, -0.06]} rotation={[0.14, -0.35, -0.16]}>
             <boxGeometry args={[0.3, 0.28, 0.11]} />
             <meshStandardMaterial color="#4B6E75" roughness={0.88} flatShading />
           </mesh>
@@ -953,7 +946,7 @@ export function RestroomInterior({ centerX }: { centerX: number }) {
  * - Department Desks: steel-frame oak desks + angled multi-monitors + keyboard/mousepad + RGB AI PC Tower +
  *   lived-in DeskClutterSet (lamp, coffee cup, pen holder, folders, smartphone) + TrashCanWithPapers + 5-spoke chair!
  */
-export function DetailedWorkstation({
+export const DetailedWorkstation = memo(function DetailedWorkstation({
   workstation,
   isSelected,
   onSelect,
@@ -1044,7 +1037,7 @@ export function DetailedWorkstation({
         </mesh>
         {/* Warm vertical oak architectural slats across front face */}
         {Array.from({ length: 15 }).map((_, i) => (
-          <mesh key={i} position={[-1.68 + i * 0.24, 0.56, -0.475]} castShadow>
+          <mesh key={i} position={[-1.68 + i * 0.24, 0.56, -0.475]}>
             <boxGeometry args={[0.1, 0.96, 0.04]} />
             <meshStandardMaterial color="#A87A51" roughness={0.68} flatShading />
           </mesh>
@@ -1407,4 +1400,4 @@ export function DetailedWorkstation({
       <OfficeChair position={[0, 0, 0.84]} rotationY={0} color={chairColors[workstation.kind]} />
     </group>
   );
-}
+});

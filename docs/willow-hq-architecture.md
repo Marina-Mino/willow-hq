@@ -114,4 +114,23 @@ Z=+15 +------------+-------------------------------+------------+
 - [ref-cubicle-workstation.jpg](assets/ref-cubicle-workstation.jpg)
 - [ref-floorplan-overview.webp](assets/ref-floorplan-overview.webp)
 - [ref-department-cubicles.webp](assets/ref-department-cubicles.webp)
+- [ref-chars-women-polygon.webp](assets/ref-chars-women-polygon.webp)
+- [ref-chars-men-polygon.webp](assets/ref-chars-men-polygon.webp)
+- [ref-chars-action-polygon.webp](assets/ref-chars-action-polygon.webp)
+- [ref-env-ceo-desk-polygon.webp](assets/ref-env-ceo-desk-polygon.webp)
+- [ref-env-cubicles-polygon.webp](assets/ref-env-cubicles-polygon.webp)
+- [ref-env-lounge-kitchen-polygon.webp](assets/ref-env-lounge-kitchen-polygon.webp)
+- [ref-env-openfloor-polygon.webp](assets/ref-env-openfloor-polygon.webp)
+- [ref-env-workstation-polygon.webp](assets/ref-env-workstation-polygon.webp)
+- [ref-lighting-golden-sunset.jpg](assets/ref-lighting-golden-sunset.jpg)
+- [ref-ui-adoptme.jpeg](assets/ref-ui-adoptme.jpeg)
+- [ref-ui-sidemenu-toggle.jpeg](assets/ref-ui-sidemenu-toggle.jpeg)
 - [visual-reference.jpeg](assets/visual-reference.jpeg)
+
+## 6. Stage 7 Performance & Quality Optimizations
+
+- **Active-Floor Interior Culling:** When viewing a cutaway floor (`F1`, `F2`, `F3`) or exploring inside a floor, lower buried storeys keep their structural slab, exterior windows, and architectural facade while unmounting buried interior furniture, workstations, partitions, sunbeams, and seats hidden beneath solid upper floor slabs.
+- **React Tree Isolation & Memoization:** All heavy static 3D floor subtrees (`GroundFloorInterior`, `SecondFloorInterior`, `ThirdFloorInterior`, `GardenArea`, `WallSystem`, `SwitchbackStaircase`, `BuildingStructure`, `GoldenSunsetAtmosphere`, `DetailedWorkstation`, `InteractiveSeatsLayer`, `OfficeCharactersLayer`, `LabelSprite`) are wrapped in `React.memo`, with seat proximity subscriptions isolated inside `InteractiveSeatsLayer`.
+- **GPU Fillrate & Shadow Optimization:** `Canvas` DPR capped at `[1, 1.5]` with high-performance WebGL context, `1536×1536` directional shadow maps, 3 balanced wide-radius interior point lights (replacing 8 per-floor lights), zero-upload static GPU dust-mote buffers, throttled `2.5 Hz` animated screen textures, shared geometries/materials across all interactive seats, and trimmed micro-clutter `castShadow` passes.
+- **Vendor Code Splitting & Dead-Code Cleanup:** Removed 5 unused Phase 1 prototype files and split production chunks (`vendor-three`, `vendor-r3f`, `vendor-react`, `vendor-ui`, and app chunk) in `frontend/vite.config.ts`.
+

@@ -656,12 +656,12 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
 let lastAnimatedScreenStep = -1;
 
 /**
- * Throttled live-screen animation driver (~4.5 Hz) updating shared cached CanvasTextures
+ * Throttled live-screen animation driver (~2.5 Hz) updating shared cached CanvasTextures
  * in-place so ops walls, CEO telemetry, dev monitors, video timelines, pie stands, and
  * the Social Lounge retro arcade subtly pulse and scrub with negligible GPU/CPU cost.
  */
 export function updateAnimatedScreenTextures(elapsedSeconds: number): void {
-  const step = Math.floor(elapsedSeconds * 4.5);
+  const step = Math.floor(elapsedSeconds * 2.5);
   if (step === lastAnimatedScreenStep) return;
   lastAnimatedScreenStep = step;
   const t = elapsedSeconds;

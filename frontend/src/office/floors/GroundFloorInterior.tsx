@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   Armchair,
   Bookshelf,
@@ -47,7 +47,7 @@ import {
  * - Main Conference & Meetings A/B: lived-in tables, refreshment credenzas, easels, bookshelves, printers, rugs
  * - Social & Game Lounge: Pool Table, Foosball Table, Retro Arcade, Beanbags, Mid-Century Sofa, Dartboard & Lamps
  */
-export function GroundFloorInterior() {
+export const GroundFloorInterior = memo(function GroundFloorInterior() {
   const propGeos = useMemo(() => getPolygonPropGeometries(), []);
 
   return (
@@ -424,4 +424,4 @@ export function GroundFloorInterior() {
       </group>
     </group>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import type { FloorNumber, FloorViewMode, RoomDefinition, Workstation } from '../../agents/types';
 import {
@@ -40,7 +40,7 @@ interface BuildingStructureProps {
  * Clickable room floor tile rendered with its dedicated wood/walnut/tile/carpet/terrace material.
  * Skips stairwell cutout on upper floors (F2/F3) so stairs visibly rise cleanly between levels!
  */
-function RoomFloorPlate({
+const RoomFloorPlate = memo(function RoomFloorPlate({
   room,
   isSelected,
   showLabel,
@@ -122,35 +122,12 @@ function RoomFloorPlate({
         accentColor={room.accentColor}
         selected={isSelected}
         visible={showLabel}
-        scale={isCore ? [3.2, 0.9, 1] : [4.6, 1.25, 1]}
+        scale={isCore ? [2.8, 0.78, 1] : [3.8, 1.04, 1]}
         onClick={() => onSelect(room.id)}
       />
     </group>
   );
-}
-
-/**
- * Recessed architectural ceiling grid lights visible on lower floors under upper slabs.
- */
-function CeilingLightFixtures() {
-  const mats = getHqMaterials();
-  const y = BUILDING_CONFIG.floorHeight - 0.28;
-  const positions: Array<[number, number]> = [
-    [-16, -8], [-10, -8], [16, -8],
-    [-16, 0], [-6, 0], [5, 0], [16, 0],
-    [-16, 8], [-5, 8], [5, 8], [16, 8],
-  ];
-
-  return (
-    <group>
-      {positions.map(([x, z], idx) => (
-        <mesh key={idx} position={[x, y, z]} material={mats.structure.ceilingLight}>
-          <boxGeometry args={[2.2, 0.06, 0.9]} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
+});
 
 /**
  * Complete Stage 2 Structural Construction of Willow Headquarters:
@@ -161,7 +138,7 @@ function CeilingLightFixtures() {
  * - Main Entrance glass canopy & architectural WILLOW HEADQUARTERS monument signage
  * - Modern roof deck with central atrium skylight (visible in All Floors mode)
  */
-export function BuildingStructure({
+export const BuildingStructure = memo(function BuildingStructure({
   rooms,
   workstations,
   activeFloorView,
@@ -245,8 +222,11 @@ export function BuildingStructure({
         const shaftMinX = VERTICAL_CORE.stairs.minX; // -6
         const shaftMaxX = VERTICAL_CORE.elevator.maxX; // +2
 
-        return (
-          <group key={floor} position={[0, y, 0]}>
+            const renderFullInterior =
+              activeFloorView === 'all' ? floor === 0 : floor === activeFloorView;
+
+            return (
+              <group key={floor} position={[0, y, 0]}>
             {/* Structural Slab — solid on Ground Floor, cleanly notched around Stairs+Elevator on F2 & F3 */}
             {floor === 0 ? (
               <mesh position={[0, -0.14, 0]} material={mats.structure.slabEdge} receiveShadow>
@@ -345,44 +325,49 @@ export function BuildingStructure({
               }),
             )}
 
-            {/* Room Floor Plates & Nameplates */}
-            {floorRooms.map((room) => (
-              <RoomFloorPlate
-                key={room.id}
-                room={room}
-                isSelected={selectedRoomId === room.id}
-                showLabel={
-                  interactionMode === 'management' &&
-                  showRoomLabels &&
-                  floorVisible &&
-                  (activeFloorView === 'all'
-                    ? room.category === 'outdoor'
-                    : room.floor === activeFloorView)
-                }
-                onSelect={onSelectRoom}
-              />
-            ))}
+            {/* Room Floor Plates & Nameplates (active floor + F3 Sky Terrace visible in All mode) */}
+            {(renderFullInterior || floor === 2) &&
+              floorRooms
+                .filter((room) => renderFullInterior || room.id === 'f3-sky-terrace')
+                .map((room) => (
+                  <RoomFloorPlate
+                    key={room.id}
+                    room={room}
+                    isSelected={selectedRoomId === room.id}
+                    showLabel={
+                      interactionMode === 'management' &&
+                      showRoomLabels &&
+                      floorVisible &&
+                      (activeFloorView === 'all'
+                        ? room.category === 'outdoor'
+                        : room.floor === activeFloorView)
+                    }
+                    onSelect={onSelectRoom}
+                  />
+                ))}
 
-            {/* Deduplicated Walls, Sunlit Windows, Glass Partitions & Doors */}
-            <WallSystem floor={floor} isCutawayTop={isCutawayTop} />
+            {/* Deduplicated Walls, Sunlit Windows, Glass Partitions & Doors (exterior-only on buried floors!) */}
+            <WallSystem
+              floor={floor}
+              isCutawayTop={isCutawayTop}
+              exteriorOnly={!renderFullInterior}
+            />
 
-            {/* Room Furniture & Interior Decorations */}
-            {floor === 0 && <GroundFloorInterior />}
-            {floor === 1 && <SecondFloorInterior />}
-            {floor === 2 && <ThirdFloorInterior />}
+            {/* Room Furniture & Interior Decorations (strictly on visible active floor!) */}
+            {renderFullInterior && floor === 0 && <GroundFloorInterior />}
+            {renderFullInterior && floor === 1 && <SecondFloorInterior />}
+            {renderFullInterior && floor === 2 && <ThirdFloorInterior />}
 
-            {/* Ceiling light fixtures on floors underneath another visible floor */}
-            {floor < maxVisibleFloor && <CeilingLightFixtures />}
-
-            {/* Detailed Interactive Workstations */}
-            {floorWorkstations.map((ws) => (
-              <DetailedWorkstation
-                key={ws.id}
-                workstation={ws}
-                isSelected={selectedWorkstationId === ws.id}
-                onSelect={onSelectWorkstation}
-              />
-            ))}
+            {/* Detailed Interactive Workstations (strictly on visible active floor!) */}
+            {renderFullInterior &&
+              floorWorkstations.map((ws) => (
+                <DetailedWorkstation
+                  key={ws.id}
+                  workstation={ws}
+                  isSelected={selectedWorkstationId === ws.id}
+                  onSelect={onSelectWorkstation}
+                />
+              ))}
           </group>
         );
       })}
@@ -475,4 +460,4 @@ export function BuildingStructure({
       )}
     </group>
   );
-}
+});

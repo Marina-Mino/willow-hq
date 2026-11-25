@@ -93,10 +93,11 @@ export function ControlsHint() {
           </span>
         ) : (
           <span>
+            <strong className="text-[#3D2C24]">Drag</strong> Rotate POV ·{' '}
+            <strong className="text-[#3D2C24]">Scroll</strong> Zoom ·{' '}
             <strong className="text-[#3D2C24]">WASD</strong> Walk ·{' '}
             <strong className="text-[#3D2C24]">F / Click Chair</strong> Sit ·{' '}
-            <strong className="text-[#3D2C24]">G</strong> Wave ·{' '}
-            <strong className="text-[#3D2C24]">E</strong> Inspect
+            <strong className="text-[#3D2C24]">G</strong> Wave
           </span>
         )}
       </div>
