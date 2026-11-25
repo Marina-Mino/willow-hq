@@ -1,11 +1,14 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type * as THREE from 'three';
 import { getPolygonPropGeometries } from '../furniture/polygonPropBuilder';
 import { TakeawayCoffeeCup } from '../furniture/PolygonProps';
 import { getHqMaterials } from '../materials/hqMaterials';
 
 /**
  * Crisp Flat-Shaded Synty POLYGON Outdoor Tree (Willow, Oak, or Blossom):
- * Replaces smooth balls with angular tapered trunks & multi-tiered polyhedral foliage!
+ * Replaces smooth balls with angular tapered trunks, multi-tiered polyhedral foliage,
+ * and gentle Stage 5 sunset breeze sway!
  */
 function GardenTree({
   position,
@@ -17,6 +20,21 @@ function GardenTree({
   variant?: 'willow' | 'oak' | 'blossom';
 }) {
   const geos = useMemo(() => getPolygonPropGeometries(), []);
+  const canopyRef = useRef<THREE.Group>(null);
+  const drapesRef = useRef<THREE.Group>(null);
+  const phase = position[0] * 0.37 + position[2] * 0.29;
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    if (canopyRef.current) {
+      canopyRef.current.rotation.z = Math.sin(t * 0.95 + phase) * 0.032 + Math.sin(t * 2.1 + phase * 1.4) * 0.008;
+      canopyRef.current.rotation.x = Math.cos(t * 0.78 + phase * 0.8) * 0.024;
+    }
+    if (drapesRef.current) {
+      drapesRef.current.rotation.z = Math.sin(t * 1.35 + phase + 0.6) * 0.048;
+      drapesRef.current.rotation.x = Math.cos(t * 1.1 + phase) * 0.034;
+    }
+  });
 
   const leafMain =
     variant === 'blossom' ? '#E497B3' : variant === 'willow' ? '#58944C' : '#4E8644';
@@ -36,62 +54,67 @@ function GardenTree({
         <meshStandardMaterial color="#6D4B33" roughness={0.9} flatShading />
       </mesh>
 
-      {/* Multi-Tiered Crisp Faceted Foliage Clusters (flatShading icosahedron detail 0!) */}
-      <mesh
-        geometry={geos.foliageCrown}
-        position={[0, 2.85, 0]}
-        rotation={[0.2, 0.4, 0.1]}
-        scale={[1.18, 0.96, 1.15]}
-        castShadow
-      >
-        <meshStandardMaterial color={leafMain} roughness={0.85} flatShading />
-      </mesh>
-      <mesh
-        geometry={geos.foliageCrown}
-        position={[0.72, 3.35, 0.34]}
-        rotation={[0.5, 1.1, 0.2]}
-        scale={[0.8, 0.72, 0.78]}
-        castShadow
-      >
-        <meshStandardMaterial color={leafTop} roughness={0.85} flatShading />
-      </mesh>
-      <mesh
-        geometry={geos.foliageCrown}
-        position={[-0.68, 3.15, -0.28]}
-        rotation={[-0.3, 0.8, 0.4]}
-        scale={[0.76, 0.68, 0.74]}
-        castShadow
-      >
-        <meshStandardMaterial color={leafDark} roughness={0.85} flatShading />
-      </mesh>
-      <mesh
-        geometry={geos.foliageCrown}
-        position={[0.1, 3.78, -0.18]}
-        rotation={[0.1, 2.1, -0.2]}
-        scale={[0.64, 0.56, 0.62]}
-        castShadow
-      >
-        <meshStandardMaterial color={leafTop} roughness={0.85} flatShading />
-      </mesh>
+      {/* Multi-Tiered Crisp Faceted Foliage Clusters pivoting gently in the sunset breeze */}
+      <group ref={canopyRef} position={[0, 2.35, 0]}>
+        <mesh
+          geometry={geos.foliageCrown}
+          position={[0, 0.5, 0]}
+          rotation={[0.2, 0.4, 0.1]}
+          scale={[1.18, 0.96, 1.15]}
+          castShadow
+        >
+          <meshStandardMaterial color={leafMain} roughness={0.85} flatShading />
+        </mesh>
+        <mesh
+          geometry={geos.foliageCrown}
+          position={[0.72, 1.0, 0.34]}
+          rotation={[0.5, 1.1, 0.2]}
+          scale={[0.8, 0.72, 0.78]}
+          castShadow
+        >
+          <meshStandardMaterial color={leafTop} roughness={0.85} flatShading />
+        </mesh>
+        <mesh
+          geometry={geos.foliageCrown}
+          position={[-0.68, 0.8, -0.28]}
+          rotation={[-0.3, 0.8, 0.4]}
+          scale={[0.76, 0.68, 0.74]}
+          castShadow
+        >
+          <meshStandardMaterial color={leafDark} roughness={0.85} flatShading />
+        </mesh>
+        <mesh
+          geometry={geos.foliageCrown}
+          position={[0.1, 1.43, -0.18]}
+          rotation={[0.1, 2.1, -0.2]}
+          scale={[0.64, 0.56, 0.62]}
+          castShadow
+        >
+          <meshStandardMaterial color={leafTop} roughness={0.85} flatShading />
+        </mesh>
 
-      {/* Sculpted Faceted Draped Willow Boughs */}
-      {variant === 'willow' &&
-        [
-          [-0.95, 0.55, 0.2],
-          [-0.35, -0.88, -0.15],
-          [0.42, 0.86, 0.12],
-          [0.92, -0.48, -0.2],
-        ].map(([fx, fz, tilt], i) => (
-          <mesh
-            key={i}
-            geometry={geos.willowDrape}
-            position={[fx, 2.45, fz]}
-            rotation={[tilt, i * 1.4, 0]}
-            castShadow
-          >
-            <meshStandardMaterial color="#67A658" roughness={0.85} flatShading />
-          </mesh>
-        ))}
+        {/* Sculpted Faceted Draped Willow Boughs with extra gentle flutter */}
+        {variant === 'willow' && (
+          <group ref={drapesRef}>
+            {[
+              [-0.95, 0.55, 0.2],
+              [-0.35, -0.88, -0.15],
+              [0.42, 0.86, 0.12],
+              [0.92, -0.48, -0.2],
+            ].map(([fx, fz, tilt], i) => (
+              <mesh
+                key={i}
+                geometry={geos.willowDrape}
+                position={[fx, 0.1, fz]}
+                rotation={[tilt, i * 1.4, 0]}
+                castShadow
+              >
+                <meshStandardMaterial color="#67A658" roughness={0.85} flatShading />
+              </mesh>
+            ))}
+          </group>
+        )}
+      </group>
     </group>
   );
 }

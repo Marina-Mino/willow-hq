@@ -66,6 +66,7 @@ export function OfficeScene() {
   const agents = useOfficeStore((s) => s.agents);
   const interactionMode = useOfficeStore((s) => s.interactionMode);
   const activeFloorView = useOfficeStore((s) => s.activeFloorView);
+  const lightingMood = useOfficeStore((s) => s.lightingMood);
   const showRoomLabels = useOfficeStore((s) => s.showRoomLabels);
   const selectedTarget = useOfficeStore((s) => s.selectedTarget);
   const selectAgent = useOfficeStore((s) => s.selectAgent);
@@ -84,6 +85,7 @@ export function OfficeScene() {
         rooms={rooms}
         workstations={workstations}
         activeFloorView={activeFloorView}
+        lightingMood={lightingMood}
         interactionMode={interactionMode}
         showRoomLabels={showRoomLabels}
         selectedRoomId={selectedTarget?.type === 'room' ? selectedTarget.id : null}

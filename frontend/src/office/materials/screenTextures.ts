@@ -652,3 +652,166 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
   screenCache.set(theme, tex);
   return tex;
 }
+
+let lastAnimatedScreenStep = -1;
+
+/**
+ * Throttled live-screen animation driver (~4.5 Hz) updating shared cached CanvasTextures
+ * in-place so ops walls, CEO telemetry, dev monitors, video timelines, pie stands, and
+ * the Social Lounge retro arcade subtly pulse and scrub with negligible GPU/CPU cost.
+ */
+export function updateAnimatedScreenTextures(elapsedSeconds: number): void {
+  const step = Math.floor(elapsedSeconds * 4.5);
+  if (step === lastAnimatedScreenStep) return;
+  lastAnimatedScreenStep = step;
+  const t = elapsedSeconds;
+
+  // 1. Agent Operations Wall — pulsing simulated department bars & heartbeat LED
+  const opsTex = screenCache.get('ops-dashboard');
+  if (opsTex) {
+    const canvas = opsTex.image as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      // Pulsing amber SIMULATED indicator dot in header
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(canvas.width - 36, 10, 24, 20);
+      ctx.fillStyle = step % 2 === 0 ? '#FBBF24' : '#FDE68A';
+      ctx.beginPath();
+      ctx.arc(canvas.width - 24, 20, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Animated telemetry bar levels
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(28, 178, canvas.width - 56, 114);
+      const bars = [
+        ['RES', 0.6, '#3B82F6'],
+        ['DEV', 0.72, '#8B5CF6'],
+        ['CNT', 0.55, '#EC4899'],
+        ['MKT', 0.65, '#F97316'],
+        ['ADM', 0.45, '#10B981'],
+        ['OPS', 0.8, '#06B6D4'],
+        ['EXP', 0.9, '#84CC16'],
+      ] as const;
+      bars.forEach(([tag, basePct, col], i) => {
+        const wave = Math.sin(t * 1.4 + i * 0.9) * 0.12;
+        const pct = Math.max(0.24, Math.min(0.95, basePct + wave));
+        const bx = 36 + i * 64;
+        const bh = Math.round(pct * 86);
+        ctx.fillStyle = col;
+        ctx.fillRect(bx, 274 - bh, 38, bh);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '700 11px system-ui, sans-serif';
+        ctx.fillText(tag, bx + 6, 289);
+      });
+      opsTex.needsUpdate = true;
+    }
+  }
+
+  // 2. CEO Telemetry Dashboard — pulsing golden simulated status beacon
+  const ceoTex = screenCache.get('ceo-dashboard');
+  if (ceoTex) {
+    const canvas = ceoTex.image as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(canvas.width - 42, 10, 30, 24);
+      ctx.fillStyle = step % 2 === 0 ? '#F59E0B' : '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(canvas.width - 24, 22, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ceoTex.needsUpdate = true;
+    }
+  }
+
+  // 3. Dev / Code Monitors — scrolling syntax lines & blinking cursor
+  const codeTex = screenCache.get('code');
+  if (codeTex) {
+    const canvas = codeTex.image as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#121826';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const palette = ['#38BDF8', '#A78BFA', '#34D399', '#FBBF24', '#FB7185'];
+      const scroll = Math.floor(t * 1.5);
+      for (let line = 0; line < 14; line += 1) {
+        const idx = line + scroll;
+        const indent = (idx % 4) * 18;
+        const lineW = 80 + ((idx * 53) % 210);
+        ctx.fillStyle = palette[idx % palette.length];
+        ctx.fillRect(24 + indent, 22 + line * 20, lineW, 10);
+        if (line === 11 && step % 2 === 0) {
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillRect(32 + indent + lineW, 21 + line * 20, 8, 12);
+        }
+      }
+      codeTex.needsUpdate = true;
+    }
+  }
+
+  // 4. Content Studio Video Timeline — smoothly scrubbing red playhead!
+  const vidTex = screenCache.get('video-edit');
+  if (vidTex) {
+    const canvas = vidTex.image as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const w = canvas.width;
+      const trackY = 196;
+      const trackH = 104;
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(14, trackY, w - 28, trackH);
+      const trackColors = ['#EC4899', '#38BDF8', '#F59E0B', '#34D399'];
+      for (let r = 0; r < 4; r += 1) {
+        for (let seg = 0; seg < 4; seg += 1) {
+          ctx.fillStyle = trackColors[(r + seg) % trackColors.length];
+          const sx = 24 + seg * 116 + (r % 2) * 14;
+          ctx.fillRect(sx, trackY + 10 + r * 22, 92, 15);
+        }
+      }
+      const playX = 24 + ((t * 54) % (w - 56));
+      ctx.fillStyle = '#EF4444';
+      ctx.fillRect(playX, trackY + 2, 3, trackH - 4);
+      ctx.beginPath();
+      ctx.moveTo(playX - 6, trackY);
+      ctx.lineTo(playX + 9, trackY);
+      ctx.lineTo(playX + 1.5, trackY + 9);
+      ctx.closePath();
+      ctx.fill();
+      vidTex.needsUpdate = true;
+    }
+  }
+
+  // 5. Social Lounge Retro Arcade Cabinet — animated neon starfighter & laser!
+  const arcTex = screenCache.get('arcade-screen');
+  if (arcTex) {
+    const canvas = arcTex.image as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = '#0F1029';
+      ctx.fillRect(0, 0, w, h);
+      // Retro invaders row
+      for (let c = 0; c < 6; c += 1) {
+        const ix = 44 + c * 68 + Math.sin(t * 2.2) * 18;
+        const iy = 54 + (c % 2) * 24;
+        ctx.fillStyle = c % 2 === 0 ? '#F472B6' : '#38BDF8';
+        ctx.fillRect(ix, iy, 28, 18);
+      }
+      // Player ship dodging smoothly
+      const shipX = w / 2 + Math.sin(t * 1.9) * 120;
+      ctx.fillStyle = '#34D399';
+      ctx.fillRect(shipX - 18, h - 54, 36, 16);
+      ctx.fillRect(shipX - 6, h - 66, 12, 12);
+      // Rising laser bolt
+      const boltY = h - 76 - ((t * 220) % 160);
+      ctx.fillStyle = '#FDE047';
+      ctx.fillRect(shipX - 3, boltY, 6, 18);
+      // Score HUD
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = '800 18px monospace';
+      ctx.fillText(`WILLOW ARCADE  ${1240 + (step % 90) * 10}`, 22, 28);
+      arcTex.needsUpdate = true;
+    }
+  }
+}
+

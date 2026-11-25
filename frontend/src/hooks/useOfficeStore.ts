@@ -11,7 +11,9 @@ import type {
   Workstation,
 } from '../agents/types';
 import { getFloorY } from '../office/blueprint';
+import type { LightingMood } from '../office/atmosphere/GoldenSunsetAtmosphere';
 import type { CharacterAnimation } from '../office/characters/characterTypes';
+import { ambientAudioEngine } from '../office/simulation/ambientAudio';
 import type { OfficeDataSource } from '../services/dataSource';
 import { SimulatedOfficeDataSource } from '../services/simulatedDataSource';
 
@@ -41,6 +43,8 @@ interface OfficeState {
   activeFloorView: FloorViewMode;
   playerFloor: FloorNumber;
   showRoomLabels: boolean;
+  lightingMood: LightingMood;
+  ambientAudioEnabled: boolean;
   animationOverrides: Record<string, CharacterAnimation | null>;
 
   // Interactive 3-storey glass elevator state
@@ -62,6 +66,8 @@ interface OfficeState {
   setActiveFloorView: (floor: FloorViewMode) => void;
   setPlayerFloor: (floor: FloorNumber) => void;
   toggleRoomLabels: () => void;
+  toggleLightingMood: () => void;
+  toggleAmbientAudio: () => void;
   setAgentPreviewAnimation: (agentId: string, animation: CharacterAnimation | null) => void;
   focusCameraOn: (position: [number, number, number], lookAt: [number, number, number]) => void;
   callElevator: (floor: FloorNumber) => void;
@@ -93,6 +99,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   activeFloorView: 'all',
   playerFloor: 0,
   showRoomLabels: true,
+  lightingMood: 'sunset',
+  ambientAudioEnabled: false,
   animationOverrides: {},
 
   elevatorFloor: 0,
@@ -144,6 +152,20 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     })),
 
   toggleRoomLabels: () => set((state) => ({ showRoomLabels: !state.showRoomLabels })),
+
+  toggleLightingMood: () =>
+    set((state) => {
+      const next: LightingMood = state.lightingMood === 'sunset' ? 'daylight' : 'sunset';
+      ambientAudioEngine.setMood(next);
+      return { lightingMood: next };
+    }),
+
+  toggleAmbientAudio: () =>
+    set((state) => {
+      const next = !state.ambientAudioEnabled;
+      ambientAudioEngine.setEnabled(next, state.lightingMood);
+      return { ambientAudioEnabled: next };
+    }),
 
   setAgentPreviewAnimation: (agentId, animation) =>
     set((state) => ({

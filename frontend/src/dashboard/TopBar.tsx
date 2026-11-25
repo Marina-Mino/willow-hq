@@ -6,7 +6,11 @@ import {
   Eye,
   FlaskConical,
   Layers,
+  Sun,
+  Sunset,
   Tag,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type { FloorNumber, FloorViewMode } from '../agents/types';
 import { useOfficeStore } from '../hooks/useOfficeStore';
@@ -26,6 +30,10 @@ export function TopBar() {
   const setPlayerFloor = useOfficeStore((s) => s.setPlayerFloor);
   const showRoomLabels = useOfficeStore((s) => s.showRoomLabels);
   const toggleRoomLabels = useOfficeStore((s) => s.toggleRoomLabels);
+  const lightingMood = useOfficeStore((s) => s.lightingMood);
+  const toggleLightingMood = useOfficeStore((s) => s.toggleLightingMood);
+  const ambientAudioEnabled = useOfficeStore((s) => s.ambientAudioEnabled);
+  const toggleAmbientAudio = useOfficeStore((s) => s.toggleAmbientAudio);
   const elevatorTargetFloor = useOfficeStore((s) => s.elevatorTargetFloor);
   const callElevator = useOfficeStore((s) => s.callElevator);
   const showActivityPanel = useOfficeStore((s) => s.showActivityPanel);
@@ -64,7 +72,7 @@ export function TopBar() {
             )}
           </div>
           <p className="text-[11px] text-slate-400">
-            Polygon HQ Architecture · Lively Agent Package
+            Golden Sunset HQ · Office Life Simulation
           </p>
         </div>
       </div>
@@ -96,7 +104,7 @@ export function TopBar() {
         })}
       </div>
 
-      {/* Mode Switcher + Labels / Elevator / Activity controls */}
+      {/* Mode Switcher + Atmosphere / Audio / Lift / Labels / Activity controls */}
       <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-slate-700/70 bg-slate-900/88 p-1.5 shadow-lg backdrop-blur-md">
         <button
           type="button"
@@ -124,6 +132,54 @@ export function TopBar() {
         </button>
 
         <div className="mx-0.5 h-5 w-px bg-slate-700/70" />
+
+        <button
+          type="button"
+          onClick={toggleLightingMood}
+          title={
+            lightingMood === 'sunset'
+              ? 'Switch to Bright Daylight lighting'
+              : 'Switch to Cozy Golden Sunset lighting'
+          }
+          className={`flex cursor-pointer items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
+            lightingMood === 'sunset'
+              ? 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
+              : 'bg-sky-500/20 text-sky-300 hover:bg-sky-500/30'
+          }`}
+        >
+          {lightingMood === 'sunset' ? (
+            <>
+              <Sunset className="h-3.5 w-3.5" />
+              <span>Sunset</span>
+            </>
+          ) : (
+            <>
+              <Sun className="h-3.5 w-3.5" />
+              <span>Day</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleAmbientAudio}
+          title={
+            ambientAudioEnabled
+              ? 'Mute ambient office soundscape'
+              : 'Enable soft ambient office soundscape'
+          }
+          className={`flex cursor-pointer items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-medium transition ${
+            ambientAudioEnabled
+              ? 'bg-emerald-500/20 text-emerald-300'
+              : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+          }`}
+        >
+          {ambientAudioEnabled ? (
+            <Volume2 className="h-3.5 w-3.5" />
+          ) : (
+            <VolumeX className="h-3.5 w-3.5" />
+          )}
+        </button>
 
         <button
           type="button"

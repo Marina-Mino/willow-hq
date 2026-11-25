@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import type { ThreeEvent } from '@react-three/fiber';
+import { useMemo, useRef, useState } from 'react';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import type * as THREE from 'three';
 import type { Workstation } from '../../agents/types';
 import { getScreenTexture, type ScreenTheme } from '../materials/screenTextures';
 import { getPolygonPropGeometries } from './polygonPropBuilder';
@@ -35,6 +36,15 @@ export function PottedPlant({
   variant?: 'palm' | 'snake';
 }) {
   const geos = useMemo(() => getPolygonPropGeometries(), []);
+  const palmCrownRef = useRef<THREE.Group>(null);
+  const swayPhase = position[0] * 0.41 + position[2] * 0.31;
+
+  useFrame(({ clock }) => {
+    if (variant !== 'palm' || !palmCrownRef.current) return;
+    const t = clock.getElapsedTime();
+    palmCrownRef.current.rotation.z = Math.sin(t * 0.85 + swayPhase) * 0.018;
+    palmCrownRef.current.rotation.x = Math.cos(t * 0.7 + swayPhase) * 0.014;
+  });
 
   if (variant === 'snake') {
     const blades = [
@@ -91,8 +101,8 @@ export function PottedPlant({
         <cylinderGeometry args={[0.042, 0.068, 0.68, 5]} />
         <meshStandardMaterial color="#7C5C42" roughness={0.86} flatShading />
       </mesh>
-      {/* Radiating Arching Faceted Palm Fronds */}
-      <group position={[0, 1.02, 0]}>
+      {/* Radiating Arching Faceted Palm Fronds with subtle indoor air sway */}
+      <group ref={palmCrownRef} position={[0, 1.02, 0]}>
         {fronds.map((f, idx) => (
           <group key={idx} rotation={[f.tilt, f.rotY, 0]} scale={[f.s, f.s, f.s]}>
             <mesh geometry={geos.palmFrond} castShadow>

@@ -84,13 +84,13 @@ function StructuralWallSegment({
           <boxGeometry args={[length, headH, WALL_T]} />
         </mesh>
         {/* Sill, mid-transom & lintel frames */}
-        <mesh position={[0, sillH + 0.03, 0]} material={mullionMat}>
+        <mesh position={[0, sillH + 0.03, 0]} material={mullionMat} castShadow>
           <boxGeometry args={[length, 0.075, WALL_T + 0.05]} />
         </mesh>
-        <mesh position={[0, h - headH - 0.03, 0]} material={mullionMat}>
+        <mesh position={[0, h - headH - 0.03, 0]} material={mullionMat} castShadow>
           <boxGeometry args={[length, 0.075, WALL_T + 0.05]} />
         </mesh>
-        <mesh position={[0, sillH + glassH * 0.72, 0]} material={mullionMat}>
+        <mesh position={[0, sillH + glassH * 0.72, 0]} material={mullionMat} castShadow>
           <boxGeometry args={[length, 0.045, WALL_T * 0.74]} />
         </mesh>
 
@@ -110,11 +110,11 @@ function StructuralWallSegment({
         <mesh position={[0, sillH + glassH / 2, 0]} material={mats.walls.glassExterior}>
           <boxGeometry args={[Math.max(0.1, length - 0.08), glassH, 0.05]} />
         </mesh>
-        {/* Vertical architectural window mullions */}
+        {/* Vertical architectural window mullions — cast warm sunset shadow grids indoors! */}
         {Array.from({ length: mullionCount }).map((_, idx) => {
           const x = -length / 2 + (length * idx) / (mullionCount - 1);
           return (
-            <mesh key={idx} position={[x, sillH + glassH / 2, 0]} material={mullionMat}>
+            <mesh key={idx} position={[x, sillH + glassH / 2, 0]} material={mullionMat} castShadow>
               <boxGeometry args={[0.085, glassH, WALL_T * 0.76]} />
             </mesh>
           );

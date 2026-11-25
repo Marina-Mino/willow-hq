@@ -7,6 +7,10 @@ import {
   getFloorY,
   getRectDimensions,
 } from '../blueprint';
+import {
+  GoldenSunsetAtmosphere,
+  type LightingMood,
+} from '../atmosphere/GoldenSunsetAtmosphere';
 import { getHqMaterials } from '../materials/hqMaterials';
 import { getBadgeTexture } from '../materials/labelTextures';
 import { GardenArea } from '../floors/GardenArea';
@@ -23,6 +27,7 @@ interface BuildingStructureProps {
   rooms: RoomDefinition[];
   workstations: Workstation[];
   activeFloorView: FloorViewMode;
+  lightingMood: LightingMood;
   interactionMode: 'management' | 'exploration';
   showRoomLabels: boolean;
   selectedRoomId: string | null;
@@ -160,6 +165,7 @@ export function BuildingStructure({
   rooms,
   workstations,
   activeFloorView,
+  lightingMood,
   interactionMode,
   showRoomLabels,
   selectedRoomId,
@@ -183,25 +189,8 @@ export function BuildingStructure({
 
   return (
     <group>
-      {/* Warm sunlit sky & crisp Synty directional contrast */}
-      <color attach="background" args={['#97D2F5']} />
-      <fog attach="fog" args={['#97D2F5', 78, 170]} />
-      <ambientLight intensity={0.56} color="#FFF3E0" />
-      <hemisphereLight args={['#DDEFFA', '#8F8474', 0.56]} />
-      <directionalLight
-        position={[32, 44, 34]}
-        intensity={1.38}
-        color="#FFEDD4"
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-45}
-        shadow-camera-right={45}
-        shadow-camera-top={38}
-        shadow-camera-bottom={-38}
-        shadow-bias={-0.0004}
-      />
-      {/* Subtle cool bounce fill light so shaded facets stay legible and cozy */}
-      <directionalLight position={[-28, 22, -26]} intensity={0.28} color="#C7E2FA" />
+      {/* Golden Sunset Atmosphere (volumetric window rays, floor light pools, dust motes) or Bright Daylight */}
+      <GoldenSunsetAtmosphere mood={lightingMood} activeFloorView={activeFloorView} />
 
       {/* Landscaped surrounding lawn */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[4, -0.22, 2]} receiveShadow>

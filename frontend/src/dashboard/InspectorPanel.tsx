@@ -15,8 +15,11 @@ import { FLOOR_META, getRectDimensions } from '../office/blueprint';
 import {
   type CharacterAnimation,
   computeAgentPortraitCamera,
-  computeAgentWorldPose,
 } from '../office/characters/characterTypes';
+import {
+  getLiveAgentPose,
+  getLiveSimState,
+} from '../office/simulation/officeSimulation';
 
 const PREVIEW_ANIMATIONS: Array<{ value: CharacterAnimation | null; label: string }> = [
   { value: null, label: 'Auto' },
@@ -232,7 +235,7 @@ export function InspectorPanel() {
                     agent.status === 'working' ? 'bg-emerald-400' : 'bg-amber-400'
                   }`}
                 />
-                {agent.observableActivity ?? agent.status}
+                {getLiveSimState(agent.id)?.activityLabel ?? agent.observableActivity ?? agent.status}
               </div>
             </div>
 
@@ -257,7 +260,7 @@ export function InspectorPanel() {
             onClick={() => {
               setInteractionMode('management');
               const agentIndex = agents.findIndex((item) => item.id === agent.id);
-              const pose = computeAgentWorldPose(agent, workstations, Math.max(0, agentIndex));
+              const pose = getLiveAgentPose(agent, workstations, Math.max(0, agentIndex));
               setActiveFloorView(pose.floor);
               const portrait = computeAgentPortraitCamera(pose);
               focusCameraOn(portrait.position, portrait.lookAt);

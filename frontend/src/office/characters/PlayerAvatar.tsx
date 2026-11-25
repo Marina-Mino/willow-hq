@@ -13,6 +13,7 @@ import {
   CEO_PLAYER_APPEARANCE,
   type CharacterAnimation,
 } from './characterTypes';
+import { getLiveSimState } from '../simulation/officeSimulation';
 import { StylizedCharacter } from './StylizedCharacter';
 
 interface PlayerAvatarProps {
@@ -274,6 +275,24 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
 
     let closest: { type: 'agent' | 'workstation'; id: string; label: string } | null = null;
     let closestDist = 3.0;
+
+    // Detect nearby roaming staff & agents using their real-time live simulation position
+    for (const agent of agents) {
+      const live = getLiveSimState(agent.id);
+      if (!live || live.floor !== currentFloor) continue;
+      const dist = Math.hypot(
+        positionRef.current.x - live.position[0],
+        positionRef.current.z - live.position[2],
+      );
+      if (dist < closestDist) {
+        closestDist = dist;
+        closest = {
+          type: 'agent',
+          id: agent.id,
+          label: agent.displayName,
+        };
+      }
+    }
 
     for (const ws of workstations) {
       if (ws.floor !== currentFloor) continue;
