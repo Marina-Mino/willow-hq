@@ -234,8 +234,8 @@ export const WILLOW_WORKSTATIONS: Workstation[] = [
     roomId: 'f3-ceo-suite',
     departmentId: 'executive',
     assignedAgentId: null,
-    position: [17.4, Y2, 10.6],
-    rotationY: -Math.PI * 0.75,
+    position: [17.2, Y2, 10.4],
+    rotationY: Math.PI * 0.25,
     kind: 'executive',
   },
 ];

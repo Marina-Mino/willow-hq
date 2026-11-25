@@ -154,21 +154,23 @@ function LiveSimulatedAgent({
       rotation={[0, initialPose.rotationY, 0]}
       visible={isVisible}
     >
-      <StylizedCharacter
-        position={[0, 0, 0]}
-        rotationY={0}
-        appearance={appearance}
-        animation={activeAnim}
-        expression={expression}
-        emote={emote}
-        nameLabel={agent.displayName}
-        subLabel={`${discrete.activityLabel}${agent.isSimulated ? ' · SIM' : ''}`}
-        statusColor={statusColor}
-        isSelected={selectedAgentId === agent.id}
-        showLabel={showAgentBadge}
-        phaseOffset={index * 1.3}
-        onClick={() => onSelectAgent(agent.id)}
-      />
+      {isVisible && (
+        <StylizedCharacter
+          position={[0, 0, 0]}
+          rotationY={0}
+          appearance={appearance}
+          animation={activeAnim}
+          expression={expression}
+          emote={emote}
+          nameLabel={agent.displayName}
+          subLabel={`${discrete.activityLabel}${agent.isSimulated ? ' · SIM' : ''}`}
+          statusColor={statusColor}
+          isSelected={selectedAgentId === agent.id}
+          showLabel={showAgentBadge}
+          phaseOffset={index * 1.3}
+          onClick={() => onSelectAgent(agent.id)}
+        />
+      )}
     </group>
   );
 }

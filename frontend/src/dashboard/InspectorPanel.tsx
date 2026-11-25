@@ -1,4 +1,5 @@
 import {
+  Armchair,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -13,7 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import { useOfficeStore } from '../hooks/useOfficeStore';
-import { FLOOR_META, getFloorY, getRectDimensions } from '../office/blueprint';
+import {
+  FLOOR_META,
+  getFloorY,
+  getRectDimensions,
+  getWorkstationSeat,
+} from '../office/blueprint';
 import {
   type CharacterAnimation,
   computeAgentPortraitCamera,
@@ -64,8 +70,17 @@ export function InspectorPanel() {
   const setActiveFloorView = useOfficeStore((s) => s.setActiveFloorView);
   const setInteractionMode = useOfficeStore((s) => s.setInteractionMode);
   const focusCameraOn = useOfficeStore((s) => s.focusCameraOn);
+  const sitInSeat = useOfficeStore((s) => s.sitInSeat);
+  const interactionMode = useOfficeStore((s) => s.interactionMode);
+  const nearbyInteractable = useOfficeStore((s) => s.nearbyInteractable);
+  const nearbySeat = useOfficeStore((s) => s.nearbySeat);
+  const activeSeat = useOfficeStore((s) => s.activeSeat);
 
   if (!selectedTarget) return null;
+
+  const hasExploreActionPill =
+    interactionMode === 'exploration' && Boolean(activeSeat || nearbySeat || nearbyInteractable);
+  const compactBottomClass = hasExploreActionPill ? 'bottom-24' : 'bottom-14';
 
   // =========================================================================
   // 1. ROOM SELECTION
@@ -80,7 +95,7 @@ export function InspectorPanel() {
 
     if (!inspectorExpanded) {
       return (
-        <aside className="animate-game-pop fixed bottom-14 left-1/2 z-20 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-[22px] border-[3.5px] bg-[#FFFDF9] px-3 py-2 shadow-[0_5px_0_rgba(90,56,32,0.22),0_12px_24px_rgba(45,29,16,0.18)]"
+        <aside className={`animate-game-pop fixed ${compactBottomClass} left-1/2 z-20 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-[22px] border-[3.5px] bg-[#FFFDF9] px-3 py-2 shadow-[0_5px_0_rgba(90,56,32,0.22),0_12px_24px_rgba(45,29,16,0.18)]`}
           style={{ borderColor: room.accentColor }}
         >
           <div
@@ -282,7 +297,7 @@ export function InspectorPanel() {
 
     if (!inspectorExpanded) {
       return (
-        <aside className="animate-game-pop fixed bottom-14 left-1/2 z-20 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-[22px] border-[3.5px] border-[#FF6B9D] bg-[#FFFDF9] px-3 py-2 shadow-[0_5px_0_rgba(196,62,114,0.28),0_12px_24px_rgba(45,29,16,0.18)]">
+        <aside className={`animate-game-pop fixed ${compactBottomClass} left-1/2 z-20 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-[22px] border-[3.5px] border-[#FF6B9D] bg-[#FFFDF9] px-3 py-2 shadow-[0_5px_0_rgba(196,62,114,0.28),0_12px_24px_rgba(45,29,16,0.18)]`}>
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#FF7AA5] to-[#FF5488] text-white">
             <User className="h-4.5 w-4.5" strokeWidth={2.5} />
           </div>
@@ -454,6 +469,7 @@ export function InspectorPanel() {
 
   const parentRoom = rooms.find((r) => r.id === ws.roomId);
   const assignedAgent = agents.find((a) => a.id === ws.assignedAgentId);
+  const seat = getWorkstationSeat(ws);
 
   const zoomToDesk = () => {
     setInteractionMode('management');
@@ -467,7 +483,7 @@ export function InspectorPanel() {
 
   if (!inspectorExpanded) {
     return (
-      <aside className="animate-game-pop fixed bottom-14 left-1/2 z-20 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-[22px] border-[3.5px] border-[#38BDF8] bg-[#FFFDF9] px-3 py-2 shadow-[0_5px_0_rgba(22,135,204,0.28),0_12px_24px_rgba(45,29,16,0.18)]">
+      <aside className={`animate-game-pop fixed ${compactBottomClass} left-1/2 z-20 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-[22px] border-[3.5px] border-[#38BDF8] bg-[#FFFDF9] px-3 py-2 shadow-[0_5px_0_rgba(22,135,204,0.28),0_12px_24px_rgba(45,29,16,0.18)]`}>
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#52C6FF] to-[#24A8F5] text-white">
           <Laptop className="h-4.5 w-4.5" strokeWidth={2.5} />
         </div>
@@ -481,6 +497,16 @@ export function InspectorPanel() {
               : `${parentRoom?.shortLabel ?? `F${ws.floor + 1}`} · Open for AI agent`}
           </div>
         </div>
+        {seat && (
+          <button
+            type="button"
+            onClick={() => sitInSeat(seat)}
+            className="game-btn game-btn-mint px-2.5 py-1.5 text-xs"
+          >
+            <Armchair className="h-3.5 w-3.5" />
+            Sit
+          </button>
+        )}
         <button
           type="button"
           onClick={zoomToDesk}
@@ -563,14 +589,26 @@ export function InspectorPanel() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={zoomToDesk}
-            className="game-btn game-btn-sky w-full py-2 text-xs"
-          >
-            <Camera className="h-4 w-4" />
-            Zoom to Workstation
-          </button>
+          <div className={`grid gap-2 ${seat ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {seat && (
+              <button
+                type="button"
+                onClick={() => sitInSeat(seat)}
+                className="game-btn game-btn-mint py-2 text-xs"
+              >
+                <Armchair className="h-4 w-4" />
+                Sit Here
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={zoomToDesk}
+              className="game-btn game-btn-sky py-2 text-xs"
+            >
+              <Camera className="h-4 w-4" />
+              Zoom Desk
+            </button>
+          </div>
 
           {assignedAgent ? (
             <button

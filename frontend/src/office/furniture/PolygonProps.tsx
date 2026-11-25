@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import * as THREE from 'three';
 import { getScreenTexture } from '../materials/screenTextures';
 import { getPolygonPropGeometries } from './polygonPropBuilder';
 
@@ -457,27 +458,49 @@ export function RollingChartStand({
   const pieTex = useMemo(() => getScreenTexture('pie-chart'), []);
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Wheeled H-base */}
-      <mesh position={[0, 0.08, 0]}>
-        <boxGeometry args={[1.25, 0.06, 0.58]} />
-        <meshStandardMaterial color="#334155" roughness={0.5} flatShading />
+      {/* Grounded H-frame mobile base with 4 caster wheels touching y=0 */}
+      <mesh position={[0, 0.095, 0]} castShadow>
+        <boxGeometry args={[1.18, 0.055, 0.12]} />
+        <meshStandardMaterial color="#334155" roughness={0.48} metalness={0.35} flatShading />
       </mesh>
+      {[-0.56, 0.56].map((x) => (
+        <group key={x} position={[x, 0, 0]}>
+          <mesh position={[0, 0.095, 0]} castShadow>
+            <boxGeometry args={[0.1, 0.055, 0.62]} />
+            <meshStandardMaterial color="#334155" roughness={0.48} metalness={0.35} flatShading />
+          </mesh>
+          {[-0.26, 0.26].map((z) => (
+            <group key={z} position={[0, 0, z]}>
+              <mesh position={[0, 0.055, 0]}>
+                <boxGeometry args={[0.04, 0.04, 0.04]} />
+                <meshStandardMaterial color="#475569" flatShading />
+              </mesh>
+              <mesh position={[0, 0.028, 0]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[0.028, 0.028, 0.032, 7]} />
+                <meshStandardMaterial color="#181C22" roughness={0.6} flatShading />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
+      {/* Twin upright aluminum stanchion poles anchored solidly into base */}
       {[-0.36, 0.36].map((x) => (
-        <mesh key={x} position={[x, 0.85, 0]} castShadow>
-          <cylinderGeometry args={[0.032, 0.032, 1.5, 7]} />
+        <mesh key={x} position={[x, 0.84, 0]} castShadow>
+          <cylinderGeometry args={[0.032, 0.036, 1.48, 7]} />
           <meshStandardMaterial color="#475569" roughness={0.45} metalness={0.4} flatShading />
         </mesh>
       ))}
-      <mesh position={[0, 0.72, 0.08]}>
-        <boxGeometry args={[1.1, 0.04, 0.34]} />
+      {/* Mid accessory tray */}
+      <mesh position={[0, 0.72, 0.1]} castShadow>
+        <boxGeometry args={[1.08, 0.04, 0.28]} />
         <meshStandardMaterial color="#334155" roughness={0.5} flatShading />
       </mesh>
       {/* Large mounted chart display */}
-      <mesh position={[0, 1.55, 0]} castShadow>
+      <mesh position={[0, 1.56, 0]} castShadow>
         <boxGeometry args={[1.72, 1.06, 0.08]} />
         <meshStandardMaterial color="#1E242D" roughness={0.45} flatShading />
       </mesh>
-      <mesh position={[0, 1.55, 0.046]}>
+      <mesh position={[0, 1.56, 0.046]}>
         <planeGeometry args={[1.6, 0.94]} />
         <meshStandardMaterial
           map={pieTex}
@@ -1434,8 +1457,45 @@ export function ServerRackTower({
   );
 }
 
+function EaselLeg({
+  from,
+  to,
+  radius = 0.022,
+}: {
+  from: [number, number, number];
+  to: [number, number, number];
+  radius?: number;
+}) {
+  const { mid, length, quaternion } = useMemo(() => {
+    const a = new THREE.Vector3(...from);
+    const b = new THREE.Vector3(...to);
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const len = dir.length();
+    const m = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const q = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      dir.clone().normalize(),
+    );
+    return { mid: m, length: len, quaternion: q };
+  }, [from, to]);
+
+  return (
+    <group>
+      <mesh position={[mid.x, mid.y, mid.z]} quaternion={quaternion} castShadow>
+        <cylinderGeometry args={[radius, radius, length, 6]} />
+        <meshStandardMaterial color="#475569" metalness={0.5} roughness={0.4} flatShading />
+      </mesh>
+      {/* Rubber floor foot pad sitting cleanly at y=0 */}
+      <mesh position={[to[0], 0.025, to[2]]}>
+        <cylinderGeometry args={[radius * 1.45, radius * 1.65, 0.05, 6]} />
+        <meshStandardMaterial color="#1E242D" roughness={0.85} flatShading />
+      </mesh>
+    </group>
+  );
+}
+
 /**
- * Freestanding Tripod Whiteboard / Flipchart Easel for brainstorming rooms!
+ * Freestanding Tripod Whiteboard / Flipchart Easel with properly aligned A-frame tripod legs!
  */
 export function WhiteboardEasel({
   position,
@@ -1445,33 +1505,39 @@ export function WhiteboardEasel({
   rotationY?: number;
 }) {
   const chartTex = useMemo(() => getScreenTexture('profits-chart'), []);
+  const apex: [number, number, number] = [0, 1.84, -0.04];
+
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Three angled aluminum tripod legs */}
-      <mesh position={[-0.36, 0.85, 0.14]} rotation={[0.14, 0, -0.14]} castShadow>
-        <cylinderGeometry args={[0.02, 0.02, 1.76, 5]} />
-        <meshStandardMaterial color="#475569" metalness={0.5} flatShading />
+      {/* Three mathematically aligned aluminum tripod legs converging cleanly at top hinge */}
+      <EaselLeg from={apex} to={[-0.44, 0, 0.24]} />
+      <EaselLeg from={apex} to={[0.44, 0, 0.24]} />
+      <EaselLeg from={apex} to={[0, 0, -0.56]} />
+
+      {/* Top Hinge Clamp Block */}
+      <mesh position={apex} castShadow>
+        <boxGeometry args={[0.16, 0.08, 0.1]} />
+        <meshStandardMaterial color="#1E242D" roughness={0.5} flatShading />
       </mesh>
-      <mesh position={[0.36, 0.85, 0.14]} rotation={[0.14, 0, 0.14]} castShadow>
-        <cylinderGeometry args={[0.02, 0.02, 1.76, 5]} />
-        <meshStandardMaterial color="#475569" metalness={0.5} flatShading />
+
+      {/* Horizontal Front Leg Stabilizer Crossbar */}
+      <mesh position={[0, 0.72, 0.13]} castShadow>
+        <boxGeometry args={[0.56, 0.036, 0.036]} />
+        <meshStandardMaterial color="#334155" metalness={0.45} flatShading />
       </mesh>
-      <mesh position={[0, 0.84, -0.34]} rotation={[-0.34, 0, 0]} castShadow>
-        <cylinderGeometry args={[0.02, 0.02, 1.78, 5]} />
-        <meshStandardMaterial color="#475569" metalness={0.5} flatShading />
-      </mesh>
-      {/* Tilted flipchart whiteboard pad + marker ledge */}
-      <group position={[0, 1.38, 0.08]} rotation={[-0.14, 0, 0]}>
+
+      {/* Tilted Flipchart Whiteboard Pad + Marker Ledge seated solidly on the front A-frame */}
+      <group position={[0, 1.32, 0.09]} rotation={[-0.15, 0, 0]}>
         <mesh castShadow>
-          <boxGeometry args={[0.92, 1.12, 0.05]} />
-          <meshStandardMaterial color="#CBD5E1" roughness={0.5} flatShading />
+          <boxGeometry args={[0.96, 1.14, 0.05]} />
+          <meshStandardMaterial color="#CBD5E1" roughness={0.48} flatShading />
         </mesh>
-        <mesh position={[0, 0, 0.03]}>
-          <planeGeometry args={[0.84, 1.02]} />
-          <meshStandardMaterial map={chartTex} roughness={0.65} />
+        <mesh position={[0, 0.01, 0.03]}>
+          <planeGeometry args={[0.88, 1.02]} />
+          <meshStandardMaterial map={chartTex} roughness={0.62} />
         </mesh>
-        <mesh position={[0, -0.56, 0.06]}>
-          <boxGeometry args={[0.86, 0.04, 0.08]} />
+        <mesh position={[0, -0.57, 0.06]} castShadow>
+          <boxGeometry args={[0.9, 0.045, 0.09]} />
           <meshStandardMaterial color="#334155" flatShading />
         </mesh>
       </group>

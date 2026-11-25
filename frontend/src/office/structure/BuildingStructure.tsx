@@ -230,10 +230,12 @@ export function BuildingStructure({
         </group>
       </group>
 
-      {/* Three Stacked Structural Floors */}
+      {/* Three Stacked Structural Floors — unmount hidden upper floors so they never intercept F1/F2 raycasts! */}
       {([0, 1, 2] as const).map((floor) => {
         const y = getFloorY(floor);
         const floorVisible = floor <= maxVisibleFloor;
+        if (!floorVisible) return null;
+
         const isCutawayTop = activeFloorView !== 'all' && floor === maxVisibleFloor;
         const floorRooms = rooms.filter((r) => r.floor === floor);
         const floorWorkstations = workstations.filter((ws) => ws.floor === floor);
@@ -244,7 +246,7 @@ export function BuildingStructure({
         const shaftMaxX = VERTICAL_CORE.elevator.maxX; // +2
 
         return (
-          <group key={floor} position={[0, y, 0]} visible={floorVisible}>
+          <group key={floor} position={[0, y, 0]}>
             {/* Structural Slab — solid on Ground Floor, cleanly notched around Stairs+Elevator on F2 & F3 */}
             {floor === 0 ? (
               <mesh position={[0, -0.14, 0]} material={mats.structure.slabEdge} receiveShadow>
@@ -389,90 +391,88 @@ export function BuildingStructure({
       <GardenArea />
 
       {/* Walkable 18-step Switchback Staircases connecting F1->F2 and F2->F3 */}
-      <group visible={maxVisibleFloor >= 0}>
-        <SwitchbackStaircase baseY={getFloorY(0)} />
-      </group>
-      <group visible={maxVisibleFloor >= 1}>
-        <SwitchbackStaircase baseY={getFloorY(1)} />
-      </group>
+      {maxVisibleFloor >= 0 && <SwitchbackStaircase baseY={getFloorY(0)} />}
+      {maxVisibleFloor >= 1 && <SwitchbackStaircase baseY={getFloorY(1)} />}
 
       {/* Working Animated 3-Storey Panoramic Glass Elevator */}
       <GlassElevator maxVisibleFloor={maxVisibleFloor} />
 
       {/* Modern Rooftop Deck, Glass Atrium Skylight, HVAC & Solar Array (All Floors exterior view) */}
-      <group position={[0, getFloorY(2) + BUILDING_CONFIG.floorHeight - 0.14, 0]} visible={showRoof}>
-        {/* Main Roof Overhang (leaves SW Sky Terrace open-air!) */}
-        <mesh position={[0, 0.1, -6.6]} material={mats.structure.roofDeck} castShadow receiveShadow>
-          <boxGeometry args={[BUILDING_CONFIG.width + 1.2, 0.34, 17.6]} />
-        </mesh>
-        <mesh position={[5.2, 0.1, 8.9]} material={mats.structure.roofDeck} castShadow receiveShadow>
-          <boxGeometry args={[34.8, 0.34, 13.4]} />
-        </mesh>
-        {/* Warm Architectural Roof Parapet Trim */}
-        <mesh position={[0, 0.32, -15.3]} material={mats.structure.columnDark}>
-          <boxGeometry args={[BUILDING_CONFIG.width + 1.3, 0.3, 0.25]} />
-        </mesh>
-        <mesh position={[5.2, 0.32, 15.5]} material={mats.structure.columnDark}>
-          <boxGeometry args={[34.9, 0.3, 0.25]} />
-        </mesh>
-        <mesh position={[22.5, 0.32, 0.1]} material={mats.structure.columnDark}>
-          <boxGeometry args={[0.25, 0.3, BUILDING_CONFIG.depth + 1.4]} />
-        </mesh>
-        <mesh position={[-22.5, 0.32, -6.6]} material={mats.structure.columnDark}>
-          <boxGeometry args={[0.25, 0.3, 17.6]} />
-        </mesh>
-        {/* Central Glass Skylight Atrium with architectural framing ribs */}
-        <group position={[1.5, 0.42, -7.5]}>
-          <mesh>
-            <boxGeometry args={[12.0, 0.28, 7.4]} />
-            <meshStandardMaterial
-              color="#BAE6FD"
-              emissive="#7DD3FC"
-              emissiveIntensity={0.28}
-              roughness={0.12}
-              metalness={0.18}
-            />
+      {showRoof && (
+        <group position={[0, getFloorY(2) + BUILDING_CONFIG.floorHeight - 0.14, 0]}>
+          {/* Main Roof Overhang (leaves SW Sky Terrace open-air!) */}
+          <mesh position={[0, 0.1, -6.6]} material={mats.structure.roofDeck} castShadow receiveShadow>
+            <boxGeometry args={[BUILDING_CONFIG.width + 1.2, 0.34, 17.6]} />
           </mesh>
-          <mesh position={[0, -0.1, 0]} material={mats.structure.columnDark}>
-            <boxGeometry args={[12.4, 0.16, 7.8]} />
+          <mesh position={[5.2, 0.1, 8.9]} material={mats.structure.roofDeck} castShadow receiveShadow>
+            <boxGeometry args={[34.8, 0.34, 13.4]} />
           </mesh>
-          {[-4, -2, 0, 2, 4].map((rx) => (
-            <mesh key={rx} position={[rx, 0.16, 0]} material={mats.structure.columnDark}>
-              <boxGeometry args={[0.12, 0.08, 7.6]} />
+          {/* Warm Architectural Roof Parapet Trim */}
+          <mesh position={[0, 0.32, -15.3]} material={mats.structure.columnDark}>
+            <boxGeometry args={[BUILDING_CONFIG.width + 1.3, 0.3, 0.25]} />
+          </mesh>
+          <mesh position={[5.2, 0.32, 15.5]} material={mats.structure.columnDark}>
+            <boxGeometry args={[34.9, 0.3, 0.25]} />
+          </mesh>
+          <mesh position={[22.5, 0.32, 0.1]} material={mats.structure.columnDark}>
+            <boxGeometry args={[0.25, 0.3, BUILDING_CONFIG.depth + 1.4]} />
+          </mesh>
+          <mesh position={[-22.5, 0.32, -6.6]} material={mats.structure.columnDark}>
+            <boxGeometry args={[0.25, 0.3, 17.6]} />
+          </mesh>
+          {/* Central Glass Skylight Atrium with architectural framing ribs */}
+          <group position={[1.5, 0.42, -7.5]}>
+            <mesh>
+              <boxGeometry args={[12.0, 0.28, 7.4]} />
+              <meshStandardMaterial
+                color="#BAE6FD"
+                emissive="#7DD3FC"
+                emissiveIntensity={0.28}
+                roughness={0.12}
+                metalness={0.18}
+              />
             </mesh>
-          ))}
-        </group>
-
-        {/* Clean Modern Rooftop Solar Panel Array (East roof bay) */}
-        {[12.5, 16.5].map((sx) =>
-          [5.5, 10.2].map((sz) => (
-            <group key={`solar-${sx}-${sz}`} position={[sx, 0.46, sz]} rotation={[0.22, 0, 0]}>
-              <mesh castShadow>
-                <boxGeometry args={[3.2, 0.08, 2.2]} />
-                <meshStandardMaterial color="#1E3A5F" roughness={0.22} metalness={0.55} flatShading />
-              </mesh>
-              <mesh position={[0, -0.14, 0]}>
-                <boxGeometry args={[2.8, 0.22, 0.16]} />
-                <meshStandardMaterial color="#475569" flatShading />
-              </mesh>
-            </group>
-          )),
-        )}
-
-        {/* Rooftop HVAC Mechanical Housing (North-West corner) */}
-        <group position={[-15.5, 0.28, -9.5]}>
-          <mesh position={[0, 0.55, 0]} castShadow>
-            <boxGeometry args={[4.4, 1.1, 2.6]} />
-            <meshStandardMaterial color="#94A3B8" roughness={0.62} flatShading />
-          </mesh>
-          {[-1.1, 1.1].map((fx, i) => (
-            <mesh key={i} position={[fx, 1.14, 0]}>
-              <cylinderGeometry args={[0.68, 0.72, 0.12, 8]} />
-              <meshStandardMaterial color="#334155" roughness={0.5} flatShading />
+            <mesh position={[0, -0.1, 0]} material={mats.structure.columnDark}>
+              <boxGeometry args={[12.4, 0.16, 7.8]} />
             </mesh>
-          ))}
+            {[-4, -2, 0, 2, 4].map((rx) => (
+              <mesh key={rx} position={[rx, 0.16, 0]} material={mats.structure.columnDark}>
+                <boxGeometry args={[0.12, 0.08, 7.6]} />
+              </mesh>
+            ))}
+          </group>
+
+          {/* Clean Modern Rooftop Solar Panel Array (East roof bay) */}
+          {[12.5, 16.5].map((sx) =>
+            [5.5, 10.2].map((sz) => (
+              <group key={`solar-${sx}-${sz}`} position={[sx, 0.46, sz]} rotation={[0.22, 0, 0]}>
+                <mesh castShadow>
+                  <boxGeometry args={[3.2, 0.08, 2.2]} />
+                  <meshStandardMaterial color="#1E3A5F" roughness={0.22} metalness={0.55} flatShading />
+                </mesh>
+                <mesh position={[0, -0.14, 0]}>
+                  <boxGeometry args={[2.8, 0.22, 0.16]} />
+                  <meshStandardMaterial color="#475569" flatShading />
+                </mesh>
+              </group>
+            )),
+          )}
+
+          {/* Rooftop HVAC Mechanical Housing (North-West corner) */}
+          <group position={[-15.5, 0.28, -9.5]}>
+            <mesh position={[0, 0.55, 0]} castShadow>
+              <boxGeometry args={[4.4, 1.1, 2.6]} />
+              <meshStandardMaterial color="#94A3B8" roughness={0.62} flatShading />
+            </mesh>
+            {[-1.1, 1.1].map((fx, i) => (
+              <mesh key={i} position={[fx, 1.14, 0]}>
+                <cylinderGeometry args={[0.68, 0.72, 0.12, 8]} />
+                <meshStandardMaterial color="#334155" roughness={0.5} flatShading />
+              </mesh>
+            ))}
+          </group>
         </group>
-      </group>
+      )}
     </group>
   );
 }

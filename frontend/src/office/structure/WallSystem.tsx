@@ -155,13 +155,17 @@ function StructuralWallSegment({
           <boxGeometry args={[Math.max(0.1, length - 0.06), glassH, 0.04]} />
         </mesh>
         <mesh position={[0, h - topRailH / 2, 0]} material={mullionMat}>
-          <boxGeometry args={[length, topRailH, WALL_T * 0.86]} />
+          <boxGeometry args={[length + 0.01, topRailH, WALL_T * 0.9]} />
         </mesh>
         {Array.from({ length: frameCount }).map((_, idx) => {
           const x = -length / 2 + (length * idx) / (frameCount - 1);
           return (
-            <mesh key={idx} position={[x, h / 2, 0]} material={mullionMat}>
-              <boxGeometry args={[0.075, h, WALL_T * 0.86]} />
+            <mesh
+              key={idx}
+              position={[x, lowerWoodH + glassH / 2, 0]}
+              material={mullionMat}
+            >
+              <boxGeometry args={[0.075, glassH - 0.01, WALL_T * 0.78]} />
             </mesh>
           );
         })}
@@ -169,7 +173,9 @@ function StructuralWallSegment({
     );
   }
 
-  // Solid interior or exterior wall with warm wood baseboard + subtle upper crown trim
+  // Solid interior or exterior wall — body stops cleanly below the dark crown cap (ZERO top Z-fighting!)
+  const crownH = 0.12;
+  const bodyH = Math.max(0.4, h - crownH);
   const wallMat =
     wall.kind === 'exterior-solid'
       ? mats.walls.exteriorFacade
@@ -179,14 +185,14 @@ function StructuralWallSegment({
 
   return (
     <group position={pos} rotation={[0, rotY, 0]}>
-      <mesh position={[0, h / 2, 0]} material={wallMat} castShadow receiveShadow>
-        <boxGeometry args={[length, h, WALL_T]} />
+      <mesh position={[0, bodyH / 2, 0]} material={wallMat} castShadow receiveShadow>
+        <boxGeometry args={[length, bodyH, WALL_T]} />
       </mesh>
       <mesh position={[0, 0.09, 0]} material={mats.walls.woodBaseboard}>
-        <boxGeometry args={[length, 0.18, WALL_T + 0.035]} />
+        <boxGeometry args={[length + 0.008, 0.18, WALL_T + 0.036]} />
       </mesh>
-      <mesh position={[0, h - 0.06, 0]} material={mullionMat}>
-        <boxGeometry args={[length, 0.12, WALL_T + 0.025]} />
+      <mesh position={[0, h - crownH / 2, 0]} material={mullionMat}>
+        <boxGeometry args={[length + 0.012, crownH, WALL_T + 0.028]} />
       </mesh>
     </group>
   );
@@ -209,7 +215,10 @@ function DoorwayFrame({
   const rotY = isHoriz ? 0 : Math.PI / 2;
 
   const h = isCutawayTop ? 3.45 : FULL_H;
-  const transomH = Math.max(0.3, h - DOOR_H);
+  const crownH = 0.12;
+  const transomTop = h - crownH;
+  const transomBottom = DOOR_H + 0.1;
+  const transomH = Math.max(0.14, transomTop - transomBottom);
   const frameMat = isExecutive ? mats.walls.mullionBronze : mats.walls.mullionDark;
   const isGlassDoor = door.kind === 'glass-double' || door.isExterior;
 
@@ -225,10 +234,14 @@ function DoorwayFrame({
         <boxGeometry args={[door.width, 0.1, WALL_T + 0.06]} />
       </mesh>
       <mesh
-        position={[0, DOOR_H + 0.1 + transomH / 2, 0]}
+        position={[0, transomBottom + transomH / 2, 0]}
         material={isGlassDoor ? mats.walls.glassExterior : mats.walls.plaster}
       >
-        <boxGeometry args={[door.width, Math.max(0.1, transomH - 0.1), isGlassDoor ? 0.06 : WALL_T]} />
+        <boxGeometry args={[door.width, transomH, isGlassDoor ? 0.06 : WALL_T]} />
+      </mesh>
+      {/* Matching clean dark crown cap aligned flush with neighboring walls */}
+      <mesh position={[0, h - crownH / 2, 0]} material={frameMat}>
+        <boxGeometry args={[door.width + 0.012, crownH, WALL_T + 0.028]} />
       </mesh>
       <mesh position={[0, 0.015, 0]} material={mats.structure.slabEdge}>
         <boxGeometry args={[door.width - 0.16, 0.03, WALL_T + 0.08]} />

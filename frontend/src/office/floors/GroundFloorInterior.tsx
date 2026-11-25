@@ -168,7 +168,7 @@ export function GroundFloorInterior() {
         <JanitorUtilityCart position={[4.8, 0, -7.8]} rotationY={0.22} />
         <WetFloorSign position={[3.4, 0, -7.2]} rotationY={-0.35} />
         <IndoorPlanterTrough position={[10.35, 0, -2.5]} rotationY={Math.PI / 2} length={2.2} />
-        <IndoorPlanterTrough position={[-12.8, 0, 1.55]} length={2.4} />
+        <IndoorPlanterTrough position={[-15.2, 0, 1.55]} length={2.4} />
         <IndoorPlanterTrough position={[17.8, 0, 1.55]} length={2.4} />
 
         {/* Lobby framed Willow art, gallery poster, wall clock & fire extinguisher */}

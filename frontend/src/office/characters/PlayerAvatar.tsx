@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Agent, FloorNumber, Rect2D, Workstation } from '../../agents/types';
@@ -6,8 +6,10 @@ import { useOfficeStore } from '../../hooks/useOfficeStore';
 import {
   BUILDING_CONFIG,
   VERTICAL_CORE,
+  getAllInteractiveSeats,
   getFloorStructure,
   getFloorY,
+  type InteractiveSeat,
 } from '../blueprint';
 import {
   CEO_PLAYER_APPEARANCE,
@@ -31,33 +33,49 @@ function isBlockedByColliders(x: number, z: number, colliders: Rect2D[]): boolea
 }
 
 /**
- * Controllable CEO player avatar for Exploration Mode using the upgraded StylizedCharacter rig.
- * Supports WASD/Arrow walking, G-to-wave greeting, wall collision, 18-step stair climbing,
- * and riding the animated 3-storey glass elevator.
+ * Controllable Girl-Boss CEO player avatar for Exploration Mode using the upgraded StylizedCharacter rig.
+ * Supports WASD/Arrow walking, F-to-sit on any chair/sofa/bench/CEO desk, G-to-wave greeting,
+ * wall collision, 18-step stair climbing, and riding the animated 3-storey glass elevator.
  */
 export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   const { camera } = useThree();
   const setNearbyInteractable = useOfficeStore((s) => s.setNearbyInteractable);
+  const setNearbySeat = useOfficeStore((s) => s.setNearbySeat);
   const setPlayerNearElevator = useOfficeStore((s) => s.setPlayerNearElevator);
   const setPlayerFloor = useOfficeStore((s) => s.setPlayerFloor);
   const selectAgent = useOfficeStore((s) => s.selectAgent);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
+  const sitInSeat = useOfficeStore((s) => s.sitInSeat);
+  const standUp = useOfficeStore((s) => s.standUp);
 
   const [playerAnim, setPlayerAnim] = useState<CharacterAnimation>('standing');
   const playerAnimRef = useRef<CharacterAnimation>('standing');
   const waveUntilRef = useRef(0);
 
+  const allSeats = useMemo(() => getAllInteractiveSeats(workstations), [workstations]);
+
   const playerRef = useRef<THREE.Group>(null);
   const keysRef = useRef<Set<string>>(new Set());
-  const initialFloor = useOfficeStore.getState().playerFloor;
-  const positionRef = useRef(new THREE.Vector3(0, getFloorY(initialFloor), 11.2));
+  const initialState = useOfficeStore.getState();
+  const initialPos: [number, number, number] = initialState.activeSeat
+    ? [...initialState.activeSeat.position]
+    : [0, getFloorY(initialState.playerFloor), 9.8];
+  const positionRef = useRef(new THREE.Vector3(...initialPos));
   const stairBaseFloorRef = useRef<FloorNumber | null>(null);
-  const facingAngleRef = useRef(Math.PI);
-  const cameraTargetRef = useRef(new THREE.Vector3(0, getFloorY(initialFloor) + 1.1, 11.2));
-  const desiredCamPosRef = useRef(new THREE.Vector3(0, getFloorY(initialFloor) + 6.8, 18.2));
+  const facingAngleRef = useRef(initialState.activeSeat ? initialState.activeSeat.rotationY : Math.PI);
+  const cameraTargetRef = useRef(new THREE.Vector3(initialPos[0], initialPos[1] + 1.1, initialPos[2]));
+  const desiredCamPosRef = useRef(new THREE.Vector3(initialPos[0], initialPos[1] + 6.4, initialPos[2] + 5.6));
 
   const playerFloorFromStore = useOfficeStore((s) => s.playerFloor);
   const playerTeleportTarget = useOfficeStore((s) => s.playerTeleportTarget);
+  const activeSeat = useOfficeStore((s) => s.activeSeat);
+
+  useEffect(() => {
+    if (!activeSeat) return;
+    stairBaseFloorRef.current = null;
+    positionRef.current.set(...activeSeat.position);
+    facingAngleRef.current = activeSeat.rotationY;
+  }, [activeSeat]);
 
   useEffect(() => {
     if (!playerTeleportTarget) return;
@@ -71,6 +89,7 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   useEffect(() => {
     const targetY = getFloorY(playerFloorFromStore);
     if (
+      !useOfficeStore.getState().activeSeat &&
       stairBaseFloorRef.current === null &&
       Math.abs(positionRef.current.y - targetY) > 1.0
     ) {
@@ -83,11 +102,39 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
-      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+      const isMoveKey = [
+        'w',
+        'a',
+        's',
+        'd',
+        'arrowup',
+        'arrowdown',
+        'arrowleft',
+        'arrowright',
+      ].includes(key);
+
+      if (isMoveKey) {
         keysRef.current.add(key);
+        if (useOfficeStore.getState().activeSeat) {
+          standUp();
+        }
       }
 
-      if (key === 'g') {
+      if (key === 'f') {
+        const state = useOfficeStore.getState();
+        if (state.activeSeat) {
+          standUp();
+        } else if (state.nearbySeat) {
+          sitInSeat(state.nearbySeat);
+        }
+      }
+
+      if (key === ' ' && useOfficeStore.getState().activeSeat) {
+        event.preventDefault();
+        standUp();
+      }
+
+      if (key === 'g' && !useOfficeStore.getState().activeSeat) {
         waveUntilRef.current = performance.now() + 2000;
       }
 
@@ -119,16 +166,75 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
       setNearbyInteractable(null);
+      setNearbySeat(null);
       setPlayerNearElevator(false);
     };
-  }, [selectAgent, selectWorkstation, setNearbyInteractable, setPlayerNearElevator]);
+  }, [
+    selectAgent,
+    selectWorkstation,
+    setNearbyInteractable,
+    setNearbySeat,
+    setPlayerNearElevator,
+    sitInSeat,
+    standUp,
+  ]);
 
   useFrame((_, delta) => {
     const clampedDelta = Math.min(delta, 0.05);
     const store = useOfficeStore.getState();
     const currentFloor = store.playerFloor;
-    const keys = keysRef.current;
+    const seated = store.activeSeat;
 
+    // -----------------------------------------------------------------------
+    // SEATED MODE (CEO Executive Chair, Department Desk Chair, Sofa, Bench!)
+    // -----------------------------------------------------------------------
+    if (seated) {
+      positionRef.current.set(...seated.position);
+      facingAngleRef.current = seated.rotationY;
+
+      if (playerAnimRef.current !== seated.anim) {
+        playerAnimRef.current = seated.anim;
+        setPlayerAnim(seated.anim);
+      }
+
+      if (playerRef.current) {
+        playerRef.current.position.copy(positionRef.current);
+        playerRef.current.rotation.y = facingAngleRef.current;
+      }
+
+      // Cozy front-3/4 elevated camera framing so the seated Girl-Boss CEO & desk look great!
+      const viewAngle = seated.rotationY + 0.72;
+      const camDist = 4.2;
+      const targetCamX = THREE.MathUtils.clamp(
+        positionRef.current.x + Math.sin(viewAngle) * camDist,
+        -21.0,
+        currentFloor === 0 ? 32.5 : 21.0,
+      );
+      const targetCamZ = THREE.MathUtils.clamp(
+        positionRef.current.z + Math.cos(viewAngle) * camDist,
+        -14.0,
+        currentFloor === 0 ? 22.8 : 14.0,
+      );
+
+      desiredCamPosRef.current.set(targetCamX, positionRef.current.y + 3.05, targetCamZ);
+      camera.position.lerp(desiredCamPosRef.current, Math.min(1, clampedDelta * 5.5));
+      cameraTargetRef.current.set(
+        positionRef.current.x,
+        positionRef.current.y + 0.96,
+        positionRef.current.z,
+      );
+      camera.lookAt(cameraTargetRef.current);
+
+      setNearbySeat(null);
+      setNearbyInteractable(null);
+      setPlayerNearElevator(false);
+      return;
+    }
+
+    // -----------------------------------------------------------------------
+    // WALKING / EXPLORING MODE
+    // -----------------------------------------------------------------------
+    const keys = keysRef.current;
     let moveX = 0;
     let moveZ = 0;
     if (keys.has('w') || keys.has('arrowup')) moveZ -= 1;
@@ -273,21 +379,37 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
 
     desiredCamPosRef.current.set(
       positionRef.current.x,
-      positionRef.current.y + 7.2,
-      positionRef.current.z + 7.8,
+      positionRef.current.y + 6.4,
+      positionRef.current.z + 5.6,
     );
     camera.position.lerp(desiredCamPosRef.current, Math.min(1, clampedDelta * 6));
     cameraTargetRef.current.set(
       positionRef.current.x,
-      positionRef.current.y + 1.15,
-      positionRef.current.z - 0.6,
+      positionRef.current.y + 1.12,
+      positionRef.current.z - 0.5,
     );
     camera.lookAt(cameraTargetRef.current);
 
+    // 1. Detect nearest sittable chair / sofa / bench / CEO chair within 2.25m
+    let closestSeat: InteractiveSeat | null = null;
+    let closestSeatDist = 2.25;
+    for (const seat of allSeats) {
+      if (seat.floor !== currentFloor) continue;
+      const dist = Math.hypot(
+        positionRef.current.x - seat.position[0],
+        positionRef.current.z - seat.position[2],
+      );
+      if (dist < closestSeatDist) {
+        closestSeatDist = dist;
+        closestSeat = seat;
+      }
+    }
+    setNearbySeat(closestSeat);
+
+    // 2. Detect nearby roaming staff & workstations
     let closest: { type: 'agent' | 'workstation'; id: string; label: string } | null = null;
     let closestDist = 3.0;
 
-    // Detect nearby roaming staff & agents using their real-time live simulation position
     for (const agent of agents) {
       const live = getLiveSimState(agent.id);
       if (!live || live.floor !== currentFloor) continue;
@@ -334,22 +456,25 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   });
 
   return (
-    <group ref={playerRef} position={[0, getFloorY(initialFloor), 11.2]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]}>
-        <ringGeometry args={[0.36, 0.48, 24]} />
-        <meshStandardMaterial
-          color="#38BDF8"
-          emissive="#38BDF8"
-          emissiveIntensity={0.6}
-        />
-      </mesh>
+    <group ref={playerRef} position={initialPos}>
+      {!activeSeat && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]}>
+          <ringGeometry args={[0.36, 0.48, 24]} />
+          <meshStandardMaterial
+            color="#F472B6"
+            emissive="#F472B6"
+            emissiveIntensity={0.55}
+          />
+        </mesh>
+      )}
       <StylizedCharacter
         appearance={CEO_PLAYER_APPEARANCE}
         animation={playerAnim}
-        expression={playerAnim === 'waving' ? 'happy' : 'neutral'}
+        expression={playerAnim === 'waving' || activeSeat ? 'happy' : 'neutral'}
         emote={playerAnim === 'waving' ? 'wave' : 'none'}
         showLabel={false}
       />
     </group>
   );
 }
+

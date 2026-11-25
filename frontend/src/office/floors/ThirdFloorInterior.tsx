@@ -96,7 +96,7 @@ export function ThirdFloorInterior() {
         {/* Rolling Pie-Chart Stand (cleanly clear of CEO desk!) + Mini Putting Green */}
         <RollingChartStand position={[20.6, 0, 8.2]} rotationY={-1.15} />
         <PuttingGreenMat position={[13.2, 0, 12.6]} rotationY={Math.PI / 2} />
-        <BriefcaseProp position={[15.8, 0, 11.4]} rotationY={0.6} />
+        <BriefcaseProp position={[19.4, 0, 12.2]} rotationY={0.6} />
 
         {/* Executive Refreshment & Espresso Credenza along North-East glass */}
         <RefreshmentCredenza position={[19.4, 0, 2.85]} rotationY={0} woodColor="#6D4830" />

@@ -292,28 +292,29 @@ export function getAppearanceForAgent(
 }
 
 /**
- * Sharp executive CEO player avatar for Exploration Mode (Synty POLYGON tailored blazer & quiff).
+ * Chic Girl-Boss CEO player avatar for Exploration Mode (formal pastel light-pink tailored power suit).
  */
 export const CEO_PLAYER_APPEARANCE: CharacterAppearanceProfile = {
-  silhouette: 'masculine',
-  skinColor: '#ECC1A0',
-  hairColor: '#2E221C',
-  hairStyle: 'quiff',
+  silhouette: 'feminine',
+  skinColor: '#F0C7A8',
+  hairColor: '#3B251B',
+  hairStyle: 'longwave',
   outfitStyle: 'blazer',
-  bottomStyle: 'trousers',
+  bottomStyle: 'skirt',
   sleeveLength: 'long',
-  bodyBuild: 'standard',
+  bodyBuild: 'slim',
   facialHair: 'none',
-  topColor: '#2B3B4E',
-  shirtColor: '#F6F7F9',
-  accentColor: '#C26D3A',
-  pantsColor: '#252B34',
-  shoeColor: '#6B4226',
-  beltColor: '#4B2E1E',
+  topColor: '#F4B8CC',
+  shirtColor: '#FFFDFB',
+  accentColor: '#E07A9F',
+  pantsColor: '#EAA5BC',
+  shoeColor: '#B86A84',
+  beltColor: '#C98A9E',
+  lipColor: '#D67B88',
   hasGlasses: false,
   glassesColor: '#1E242D',
   hasHeadset: false,
-  hasNecklace: false,
+  hasNecklace: true,
   hasLanyard: false,
 };
 

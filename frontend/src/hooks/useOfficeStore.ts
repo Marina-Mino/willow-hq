@@ -12,6 +12,7 @@ import type {
 } from '../agents/types';
 import {
   NAVIGATION_WAYPOINTS,
+  type InteractiveSeat,
   getFloorY,
   getRectDimensions,
 } from '../office/blueprint';
@@ -66,11 +67,14 @@ interface OfficeState {
   elevatorCurrentY: number;
   isPlayerNearElevator: boolean;
 
-  // Stage 6 cute game UI & navigation state
+  // Stage 6 cute game UI, collapsible side menu & interactive chair seating
+  sideMenuOpen: boolean;
   activeDrawer: ActiveHudDrawer;
   selectedTarget: SelectedTarget;
   inspectorExpanded: boolean;
   nearbyInteractable: NearbyInteractable | null;
+  nearbySeat: InteractiveSeat | null;
+  activeSeat: InteractiveSeat | null;
   showActivityPanel: boolean;
   cameraFocusTarget: {
     position: [number, number, number];
@@ -83,6 +87,7 @@ interface OfficeState {
   setInteractionMode: (mode: InteractionMode) => void;
   setActiveFloorView: (floor: FloorViewMode) => void;
   setPlayerFloor: (floor: FloorNumber) => void;
+  toggleSideMenu: () => void;
   toggleRoomLabels: () => void;
   toggleLightingMood: () => void;
   toggleAmbientAudio: () => void;
@@ -101,6 +106,9 @@ interface OfficeState {
   selectRoom: (roomId: string, expanded?: boolean) => void;
   clearSelection: () => void;
   setNearbyInteractable: (target: NearbyInteractable | null) => void;
+  setNearbySeat: (seat: InteractiveSeat | null) => void;
+  sitInSeat: (seat: InteractiveSeat) => void;
+  standUp: () => void;
   toggleActivityPanel: () => void;
   applyEvent: (event: OfficeEvent) => void;
 }
@@ -131,10 +139,13 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   elevatorCurrentY: getFloorY(0),
   isPlayerNearElevator: false,
 
+  sideMenuOpen: true,
   activeDrawer: 'none',
   selectedTarget: null,
   inspectorExpanded: false,
   nearbyInteractable: null,
+  nearbySeat: null,
+  activeSeat: null,
   showActivityPanel: false,
   cameraFocusTarget: null,
   playerTeleportTarget: null,
@@ -164,6 +175,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     set((state) => ({
       interactionMode: mode,
       nearbyInteractable: null,
+      nearbySeat: null,
+      activeSeat: mode === 'management' ? null : state.activeSeat,
       isPlayerNearElevator: false,
       cameraFocusTarget: null,
       activeDrawer: 'none',
@@ -176,6 +189,11 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     set((state) => ({
       playerFloor: floor,
       activeFloorView: state.interactionMode === 'exploration' ? floor : state.activeFloorView,
+    })),
+
+  toggleSideMenu: () =>
+    set((state) => ({
+      sideMenuOpen: !state.sideMenuOpen,
     })),
 
   toggleRoomLabels: () => set((state) => ({ showRoomLabels: !state.showRoomLabels })),
@@ -246,6 +264,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         activeFloorView: room.floor,
         activeDrawer: 'none',
         showActivityPanel: false,
+        activeSeat: null,
         playerTeleportTarget: {
           floor: room.floor,
           position: safePos,
@@ -262,6 +281,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       activeFloorView: room.floor,
       activeDrawer: 'none',
       showActivityPanel: false,
+      activeSeat: null,
       selectedTarget: { type: 'room', id: room.id },
       inspectorExpanded: false,
       cameraFocusTarget: {
@@ -324,6 +344,27 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     }
     set({ nearbyInteractable: target });
   },
+
+  setNearbySeat: (seat) => {
+    if (get().nearbySeat?.id === seat?.id) return;
+    set({ nearbySeat: seat });
+  },
+
+  sitInSeat: (seat) =>
+    set({
+      interactionMode: 'exploration',
+      playerFloor: seat.floor,
+      activeFloorView: seat.floor,
+      activeSeat: seat,
+      nearbySeat: null,
+      activeDrawer: 'none',
+      showActivityPanel: false,
+      selectedTarget: null,
+      inspectorExpanded: false,
+      cameraFocusTarget: null,
+    }),
+
+  standUp: () => set({ activeSeat: null }),
 
   toggleActivityPanel: () => get().toggleDrawer('staff'),
 

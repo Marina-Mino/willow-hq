@@ -1027,50 +1027,109 @@ export function DetailedWorkstation({
             <meshStandardMaterial color="#38BDF8" emissive="#38BDF8" emissiveIntensity={0.5} />
           </mesh>
         )}
-        {/* Main architectural stone reception shell */}
-        <mesh position={[0, 0.56, 0]} castShadow receiveShadow>
-          <boxGeometry args={[3.8, 1.12, 0.92]} />
+        {/* Architectural Hollow-Back Stone & Oak Reception Counter (open rear workspace!) */}
+        {/* Front stone modesty wall (Z: -0.46 .. -0.22) */}
+        <mesh position={[0, 0.56, -0.34]} castShadow receiveShadow>
+          <boxGeometry args={[3.8, 1.12, 0.24]} />
+          <meshStandardMaterial color="#F1EFEA" roughness={0.6} flatShading />
+        </mesh>
+        {/* Left & Right stone side cheek returns (Z: -0.36 .. +0.62) */}
+        <mesh position={[-1.78, 0.56, 0.13]} castShadow receiveShadow>
+          <boxGeometry args={[0.24, 1.12, 0.98]} />
+          <meshStandardMaterial color="#F1EFEA" roughness={0.6} flatShading />
+        </mesh>
+        <mesh position={[1.78, 0.56, 0.13]} castShadow receiveShadow>
+          <boxGeometry args={[0.24, 1.12, 0.98]} />
           <meshStandardMaterial color="#F1EFEA" roughness={0.6} flatShading />
         </mesh>
         {/* Warm vertical oak architectural slats across front face */}
         {Array.from({ length: 15 }).map((_, i) => (
-          <mesh key={i} position={[-1.68 + i * 0.24, 0.56, -0.47]} castShadow>
-            <boxGeometry args={[0.1, 0.96, 0.05]} />
+          <mesh key={i} position={[-1.68 + i * 0.24, 0.56, -0.475]} castShadow>
+            <boxGeometry args={[0.1, 0.96, 0.04]} />
             <meshStandardMaterial color="#A87A51" roughness={0.68} flatShading />
           </mesh>
         ))}
-        {/* Oak Transaction Counter Top */}
-        <mesh position={[0, 1.14, -0.14]} castShadow>
-          <boxGeometry args={[3.92, 0.09, 0.58]} />
+        {/* Oak Transaction Counter Ledge along top front */}
+        <mesh position={[0, 1.155, -0.32]} castShadow>
+          <boxGeometry args={[3.94, 0.08, 0.42]} />
           <meshStandardMaterial color="#9C6F48" roughness={0.62} flatShading />
         </mesh>
         {/* Warm Brushed Brass Center Plaque */}
-        <mesh position={[0, 0.64, -0.5]}>
-          <boxGeometry args={[1.95, 0.22, 0.04]} />
+        <mesh position={[0, 0.64, -0.505]}>
+          <boxGeometry args={[1.95, 0.22, 0.035]} />
           <meshStandardMaterial color="#D49B38" metalness={0.55} roughness={0.35} flatShading />
         </mesh>
-        {/* Inner desk work surface */}
-        <mesh position={[0, 0.78, 0.35]} receiveShadow>
-          <boxGeometry args={[3.4, 0.07, 0.65]} />
+        {/* Spacious Inner Oak Work Surface (Y top = 0.80, Z: -0.22 .. +0.60, completely clear legroom below!) */}
+        <mesh position={[0, 0.765, 0.19]} castShadow receiveShadow>
+          <boxGeometry args={[3.34, 0.07, 0.82]} />
           <meshStandardMaterial color="#D5B692" roughness={0.64} flatShading />
         </mesh>
-        {/* Receptionist Dual Thin-Bezel Monitor + Keyboard + Phone + Pen Mug + Coffee */}
-        <mesh position={[-0.36, 1.08, 0.14]} castShadow>
-          <boxGeometry args={[0.74, 0.44, 0.045]} />
-          <meshStandardMaterial color="#1E242D" flatShading />
-        </mesh>
-        <mesh position={[-0.36, 1.08, 0.168]}>
-          <planeGeometry args={[0.68, 0.38]} />
-          <meshStandardMaterial map={screenTex} emissiveMap={screenTex} emissive="#FFFFFF" emissiveIntensity={0.25} />
-        </mesh>
-        <mesh position={[0, 0.825, 0.38]}>
-          <boxGeometry args={[0.42, 0.02, 0.16]} />
+        {/* Receptionist Monitor on Stand, Keyboard, Mouse, Desk Phone, Pen Cup & Coffee — cleanly ON TOP of desk! */}
+        <group position={[-0.24, 0.8, 0.02]}>
+          <mesh position={[0, 0.015, 0]}>
+            <boxGeometry args={[0.24, 0.03, 0.18]} />
+            <meshStandardMaterial color="#272D36" flatShading />
+          </mesh>
+          <mesh position={[0, 0.16, -0.02]}>
+            <boxGeometry args={[0.055, 0.28, 0.05]} />
+            <meshStandardMaterial color="#1E242D" flatShading />
+          </mesh>
+          <mesh position={[0, 0.36, 0.01]} castShadow>
+            <boxGeometry args={[0.76, 0.44, 0.045]} />
+            <meshStandardMaterial color="#1E242D" flatShading />
+          </mesh>
+          <mesh position={[0, 0.36, 0.036]}>
+            <planeGeometry args={[0.7, 0.38]} />
+            <meshStandardMaterial
+              map={screenTex}
+              emissiveMap={screenTex}
+              emissive="#FFFFFF"
+              emissiveIntensity={0.28}
+            />
+          </mesh>
+        </group>
+        {/* Secondary Compact Side Monitor angled gently toward Receptionist */}
+        <group position={[0.46, 0.8, 0.08]} rotation={[0, -0.24, 0]}>
+          <mesh position={[0, 0.015, 0]}>
+            <boxGeometry args={[0.2, 0.03, 0.15]} />
+            <meshStandardMaterial color="#272D36" flatShading />
+          </mesh>
+          <mesh position={[0, 0.15, -0.02]}>
+            <boxGeometry args={[0.05, 0.26, 0.045]} />
+            <meshStandardMaterial color="#1E242D" flatShading />
+          </mesh>
+          <mesh position={[0, 0.33, 0.01]} castShadow>
+            <boxGeometry args={[0.56, 0.36, 0.04]} />
+            <meshStandardMaterial color="#1E242D" flatShading />
+          </mesh>
+          <mesh position={[0, 0.33, 0.033]}>
+            <planeGeometry args={[0.5, 0.3]} />
+            <meshStandardMaterial
+              map={secondaryTex}
+              emissiveMap={secondaryTex}
+              emissive="#FFFFFF"
+              emissiveIntensity={0.24}
+            />
+          </mesh>
+        </group>
+        {/* Keyboard & Mouse cleanly positioned in front of monitor */}
+        <mesh position={[-0.14, 0.812, 0.36]}>
+          <boxGeometry args={[0.46, 0.022, 0.16]} />
           <meshStandardMaterial color="#272D36" flatShading />
         </mesh>
-        <PenCup position={[0.82, 0.815, 0.22]} />
-        <TakeawayCoffeeCup position={[0.56, 0.815, 0.32]} cupColor="#2F6B6F" />
-        {/* Visitor Brochure Display on front counter */}
-        <mesh position={[1.38, 1.24, -0.15]} rotation={[-0.2, -0.2, 0]}>
+        <mesh position={[0.22, 0.812, 0.37]}>
+          <boxGeometry args={[0.07, 0.022, 0.11]} />
+          <meshStandardMaterial color="#334155" flatShading />
+        </mesh>
+        {/* Office Desk Phone + Pen Mug + Coffee Cup cleanly on top of oak desktop */}
+        <mesh position={[-0.95, 0.84, 0.22]} rotation={[0.18, 0.25, 0]} castShadow>
+          <boxGeometry args={[0.22, 0.08, 0.2]} />
+          <meshStandardMaterial color="#2D3440" flatShading />
+        </mesh>
+        <PenCup position={[0.98, 0.8, 0.22]} />
+        <TakeawayCoffeeCup position={[0.74, 0.8, 0.38]} cupColor="#2F6B6F" />
+        {/* Visitor Brochure Display on front transaction ledge */}
+        <mesh position={[1.38, 1.28, -0.32]} rotation={[-0.2, -0.2, 0]}>
           <boxGeometry args={[0.24, 0.22, 0.08]} />
           <meshStandardMaterial color="#E2E8F0" flatShading />
         </mesh>

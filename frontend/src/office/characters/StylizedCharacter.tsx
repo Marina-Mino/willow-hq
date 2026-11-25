@@ -900,14 +900,6 @@ export function StylizedCharacter({
                   </mesh>
                 </>
               )}
-
-              {/* Feminine Blazer: Clean Open Collarbone Triangle */}
-              {isFem && (
-                <mesh position={[0, 0.455, 0.072]} rotation={[0.25, 0, 0]}>
-                  <boxGeometry args={[0.088, 0.095, 0.045]} />
-                  <meshStandardMaterial color={appearance.skinColor} roughness={0.76} flatShading />
-                </mesh>
-              )}
             </>
           )}
 
@@ -978,11 +970,6 @@ export function StylizedCharacter({
           {/* TAILORED BLOUSE (like Receptionist & Blush Blouse woman in Screenshot_13!) */}
           {appearance.outfitStyle === 'blouse' && (
             <>
-              {/* Clean Open V-Neck Skin Collarbone Triangle */}
-              <mesh position={[0, 0.455, 0.068]} rotation={[0.26, 0, 0]}>
-                <boxGeometry args={[0.084, 0.092, 0.052]} />
-                <meshStandardMaterial color={appearance.skinColor} roughness={0.76} flatShading />
-              </mesh>
               {/* Sculpted Folded Blouse Collar Points */}
               <mesh
                 geometry={geos.collarWing}

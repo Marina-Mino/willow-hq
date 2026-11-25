@@ -8,6 +8,7 @@ import { useOfficeStore } from '../../hooks/useOfficeStore';
 import { getFloorY } from '../blueprint';
 import { OfficeCharactersLayer } from '../characters/OfficeCharactersLayer';
 import { PlayerAvatar } from '../characters/PlayerAvatar';
+import { InteractiveSeatsLayer } from '../furniture/InteractiveSeatsLayer';
 import { BuildingStructure } from '../structure/BuildingStructure';
 
 function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMode }) {
@@ -119,9 +120,12 @@ export function OfficeScene() {
   const lightingMood = useOfficeStore((s) => s.lightingMood);
   const showRoomLabels = useOfficeStore((s) => s.showRoomLabels);
   const selectedTarget = useOfficeStore((s) => s.selectedTarget);
+  const activeSeat = useOfficeStore((s) => s.activeSeat);
+  const nearbySeat = useOfficeStore((s) => s.nearbySeat);
   const selectAgent = useOfficeStore((s) => s.selectAgent);
   const selectRoom = useOfficeStore((s) => s.selectRoom);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
+  const sitInSeat = useOfficeStore((s) => s.sitInSeat);
   const clearSelection = useOfficeStore((s) => s.clearSelection);
 
   return (
@@ -144,6 +148,16 @@ export function OfficeScene() {
         }
         onSelectRoom={selectRoom}
         onSelectWorkstation={selectWorkstation}
+      />
+
+      {/* Interactive Click-to-Sit Chairs, Sofas, Benches & CEO Executive Chair */}
+      <InteractiveSeatsLayer
+        workstations={workstations}
+        activeFloorView={activeFloorView}
+        interactionMode={interactionMode}
+        activeSeatId={activeSeat?.id ?? null}
+        nearbySeatId={nearbySeat?.id ?? null}
+        onSitInSeat={sitInSeat}
       />
 
       {/* Articulated Stylized Employees & Reusable Lively Agent Avatars */}
