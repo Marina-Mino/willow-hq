@@ -2,8 +2,11 @@ import { create } from 'zustand';
 import type {
   Agent,
   Department,
+  FloorNumber,
+  FloorViewMode,
   InteractionMode,
   OfficeEvent,
+  RoomDefinition,
   Task,
   Workstation,
 } from '../agents/types';
@@ -13,16 +16,18 @@ import { SimulatedOfficeDataSource } from '../services/simulatedDataSource';
 export type SelectedTarget =
   | { type: 'agent'; id: string }
   | { type: 'workstation'; id: string }
+  | { type: 'room'; id: string }
   | null;
 
 export interface NearbyInteractable {
-  type: 'agent' | 'workstation';
+  type: 'agent' | 'workstation' | 'room';
   id: string;
   label: string;
 }
 
 interface OfficeState {
   departments: Department[];
+  rooms: RoomDefinition[];
   workstations: Workstation[];
   agents: Agent[];
   tasks: Task[];
@@ -31,14 +36,19 @@ interface OfficeState {
   isLoading: boolean;
 
   interactionMode: InteractionMode;
+  activeFloorView: FloorViewMode;
+  playerFloor: FloorNumber;
   selectedTarget: SelectedTarget;
   nearbyInteractable: NearbyInteractable | null;
   showActivityPanel: boolean;
 
   initialize: (dataSource?: OfficeDataSource) => Promise<() => void>;
   setInteractionMode: (mode: InteractionMode) => void;
+  setActiveFloorView: (floor: FloorViewMode) => void;
+  setPlayerFloor: (floor: FloorNumber) => void;
   selectAgent: (agentId: string) => void;
   selectWorkstation: (workstationId: string) => void;
+  selectRoom: (roomId: string) => void;
   clearSelection: () => void;
   setNearbyInteractable: (target: NearbyInteractable | null) => void;
   toggleActivityPanel: () => void;
@@ -49,6 +59,7 @@ const defaultDataSource = new SimulatedOfficeDataSource();
 
 export const useOfficeStore = create<OfficeState>((set, get) => ({
   departments: [],
+  rooms: [],
   workstations: [],
   agents: [],
   tasks: [],
@@ -57,6 +68,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   isLoading: true,
 
   interactionMode: 'management',
+  activeFloorView: 'all',
+  playerFloor: 0,
   selectedTarget: null,
   nearbyInteractable: null,
   showActivityPanel: true,
@@ -66,6 +79,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     const snapshot = await dataSource.getSnapshot();
     set({
       departments: snapshot.departments,
+      rooms: snapshot.rooms,
       workstations: snapshot.workstations,
       agents: snapshot.agents,
       tasks: snapshot.tasks,
@@ -82,15 +96,26 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   },
 
   setInteractionMode: (mode) =>
-    set({
+    set((state) => ({
       interactionMode: mode,
       nearbyInteractable: null,
-    }),
+      activeFloorView: mode === 'exploration' ? state.playerFloor : state.activeFloorView,
+    })),
+
+  setActiveFloorView: (floor) => set({ activeFloorView: floor }),
+
+  setPlayerFloor: (floor) =>
+    set((state) => ({
+      playerFloor: floor,
+      activeFloorView: state.interactionMode === 'exploration' ? floor : state.activeFloorView,
+    })),
 
   selectAgent: (agentId) => set({ selectedTarget: { type: 'agent', id: agentId } }),
 
   selectWorkstation: (workstationId) =>
     set({ selectedTarget: { type: 'workstation', id: workstationId } }),
+
+  selectRoom: (roomId) => set({ selectedTarget: { type: 'room', id: roomId } }),
 
   clearSelection: () => set({ selectedTarget: null }),
 

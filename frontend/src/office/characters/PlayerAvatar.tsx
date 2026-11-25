@@ -3,53 +3,28 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Agent, Workstation } from '../../agents/types';
 import { useOfficeStore } from '../../hooks/useOfficeStore';
+import { getFloorY } from '../blueprint';
 
 interface PlayerAvatarProps {
   agents: Agent[];
   workstations: Workstation[];
 }
 
-interface ObstacleBox {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
-// Simple furniture collision boxes so Exploration Mode feels solid and predictable
-const OBSTACLES: ObstacleBox[] = [
-  // Management, Research, Development desks
-  { minX: -7.0, maxX: -4.0, minZ: -4.5, maxZ: -2.5 },
-  { minX: -1.5, maxX: 1.5, minZ: -4.5, maxZ: -2.5 },
-  { minX: 4.0, maxX: 7.0, minZ: -4.5, maxZ: -2.5 },
-  // Reception counter
-  { minX: -7.5, maxX: -4.5, minZ: 3.5, maxZ: 4.6 },
-  // Meeting table
-  { minX: 0.8, maxX: 3.6, minZ: 2.5, maxZ: 5.3 },
-];
-
 const ROOM_BOUNDS = {
-  minX: -8.2,
-  maxX: 8.2,
-  minZ: -6.0,
-  maxZ: 6.2,
+  minX: -21.2,
+  maxX: 33.0,
+  minZ: -14.2,
+  maxZ: 22.8,
 };
-
-function isBlocked(x: number, z: number): boolean {
-  for (const box of OBSTACLES) {
-    if (x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /**
  * Controllable low-poly player avatar for Exploration Mode.
  * Handles WASD/Arrow movement, smooth follow camera, and proximity interaction (E / Enter).
+ * Full wall, stair, and elevator navigation is wired in Stages 2 & 6.
  */
 export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   const { camera } = useThree();
+  const playerFloor = useOfficeStore((s) => s.playerFloor);
   const setNearbyInteractable = useOfficeStore((s) => s.setNearbyInteractable);
   const selectAgent = useOfficeStore((s) => s.selectAgent);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
@@ -61,10 +36,10 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   const rightArmRef = useRef<THREE.Mesh>(null);
 
   const keysRef = useRef<Set<string>>(new Set());
-  const positionRef = useRef(new THREE.Vector3(-2.6, 0, 2.2));
+  const positionRef = useRef(new THREE.Vector3(0, getFloorY(playerFloor), 11.0));
   const facingAngleRef = useRef(Math.PI);
-  const cameraTargetRef = useRef(new THREE.Vector3(-2.6, 1.1, 2.2));
-  const desiredCamPosRef = useRef(new THREE.Vector3(-2.6, 4.6, 7.0));
+  const cameraTargetRef = useRef(new THREE.Vector3(0, getFloorY(playerFloor) + 1.1, 11.0));
+  const desiredCamPosRef = useRef(new THREE.Vector3(0, getFloorY(playerFloor) + 4.8, 16.5));
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -118,29 +93,27 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     const isMoving = moveX !== 0 || moveZ !== 0;
     const speed = 4.6;
 
+    const floorY = getFloorY(playerFloor);
+    positionRef.current.y = floorY;
+
     if (isMoving) {
       const length = Math.hypot(moveX, moveZ);
       const nx = moveX / length;
       const nz = moveZ / length;
 
-      const nextX = THREE.MathUtils.clamp(
+      const maxX = playerFloor === 0 ? ROOM_BOUNDS.maxX : 21.2;
+      const maxZ = playerFloor === 0 ? ROOM_BOUNDS.maxZ : 14.2;
+
+      positionRef.current.x = THREE.MathUtils.clamp(
         positionRef.current.x + nx * speed * clampedDelta,
         ROOM_BOUNDS.minX,
-        ROOM_BOUNDS.maxX,
+        maxX,
       );
-      const nextZ = THREE.MathUtils.clamp(
+      positionRef.current.z = THREE.MathUtils.clamp(
         positionRef.current.z + nz * speed * clampedDelta,
         ROOM_BOUNDS.minZ,
-        ROOM_BOUNDS.maxZ,
+        maxZ,
       );
-
-      // Slide smoothly along individual axes when brushing furniture
-      if (!isBlocked(nextX, positionRef.current.z)) {
-        positionRef.current.x = nextX;
-      }
-      if (!isBlocked(positionRef.current.x, nextZ)) {
-        positionRef.current.z = nextZ;
-      }
 
       const targetAngle = Math.atan2(nx, nz);
       let angleDiff = targetAngle - facingAngleRef.current;
@@ -153,7 +126,7 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
       const walkBob = isMoving ? Math.abs(Math.sin(clock.getElapsedTime() * 10)) * 0.06 : 0;
       playerRef.current.position.set(
         positionRef.current.x,
-        walkBob,
+        floorY + walkBob,
         positionRef.current.z,
       );
       playerRef.current.rotation.y = facingAngleRef.current;
@@ -169,21 +142,26 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     // Smooth third-person follow camera
     desiredCamPosRef.current.set(
       positionRef.current.x,
-      4.4,
-      positionRef.current.z + 5.2,
+      floorY + 5.2,
+      positionRef.current.z + 6.4,
     );
     camera.position.lerp(desiredCamPosRef.current, Math.min(1, clampedDelta * 6));
-    cameraTargetRef.current.set(positionRef.current.x, 1.05, positionRef.current.z - 0.5);
+    cameraTargetRef.current.set(
+      positionRef.current.x,
+      floorY + 1.05,
+      positionRef.current.z - 0.5,
+    );
     camera.lookAt(cameraTargetRef.current);
 
-    // Check proximity to employees / workstations for E-to-inspect prompt
+    // Check proximity to same-floor workstations for E-to-inspect prompt
     let closest: { type: 'agent' | 'workstation'; id: string; label: string } | null = null;
-    let closestDist = 2.8;
+    let closestDist = 3.0;
 
     for (const ws of workstations) {
+      if (ws.floor !== playerFloor) continue;
       const dist = Math.hypot(
         positionRef.current.x - ws.position[0],
-        positionRef.current.z - (ws.position[2] + 0.85),
+        positionRef.current.z - ws.position[2],
       );
       if (dist < closestDist) {
         closestDist = dist;

@@ -1,123 +1,41 @@
 import type {
   Agent,
-  Department,
   OfficeEvent,
   OfficeSnapshot,
   Task,
-  Workstation,
 } from '../agents/types';
+import {
+  WILLOW_DEPARTMENTS,
+  WILLOW_ROOMS,
+  WILLOW_WORKSTATIONS,
+} from '../office/blueprint';
 import type { OfficeDataSource } from './dataSource';
 
 const nowIso = (offsetMinutes = 0): string =>
   new Date(Date.now() - offsetMinutes * 60_000).toISOString();
 
-const SIMULATED_DEPARTMENTS: Department[] = [
-  {
-    id: 'reception',
-    name: 'Reception',
-    description: 'Front entrance and visitor welcome area.',
-    accentColor: '#F59E0B',
-  },
-  {
-    id: 'management',
-    name: 'Management',
-    description: 'Executive coordination, daily planning, and assistant workflows.',
-    accentColor: '#10B981',
-  },
-  {
-    id: 'research',
-    name: 'Research',
-    description: 'Information gathering, source comparison, and technical analysis.',
-    accentColor: '#3B82F6',
-  },
-  {
-    id: 'development',
-    name: 'Development',
-    description: 'Application engineering, prototyping, testing, and debugging.',
-    accentColor: '#8B5CF6',
-  },
-  {
-    id: 'content',
-    name: 'Content',
-    description: 'Reserved zone for future short-form clipping and media workflows.',
-    accentColor: '#EC4899',
-  },
-  {
-    id: 'marketing',
-    name: 'Marketing',
-    description: 'Reserved zone for future real estate campaigns and lead workflows.',
-    accentColor: '#F97316',
-  },
-  {
-    id: 'meeting',
-    name: 'Meeting Area',
-    description: 'Shared collaboration space for planning and reviews.',
-    accentColor: '#14B8A6',
-  },
-];
-
-const SIMULATED_WORKSTATIONS: Workstation[] = [
-  {
-    id: 'ws-management-01',
-    label: 'Management Desk 01',
-    departmentId: 'management',
-    assignedAgentId: 'agent-pa-01',
-    position: [-5.5, 0, -3.6],
-    rotationY: 0,
-  },
-  {
-    id: 'ws-research-01',
-    label: 'Research Desk 01',
-    departmentId: 'research',
-    assignedAgentId: 'agent-researcher-01',
-    position: [0, 0, -3.6],
-    rotationY: 0,
-  },
-  {
-    id: 'ws-dev-01',
-    label: 'Development Desk 01',
-    departmentId: 'development',
-    assignedAgentId: 'agent-developer-01',
-    position: [5.5, 0, -3.6],
-    rotationY: 0,
-  },
-];
-
+/**
+ * Initial simulated HQ cast.
+ *
+ * Per Willow Headquarters specification:
+ * - All 7 Second-Floor department rooms begin EMPTY of assigned AI agents
+ *   so future Hermes, Gemini, OpenRouter, and Python agents can populate them cleanly.
+ * - Clearly labeled simulated HQ staff bring the Reception, CEO Suite, and shared areas to life.
+ */
 const SIMULATED_AGENTS: Agent[] = [
   {
-    id: 'agent-researcher-01',
-    displayName: 'Researcher 01',
-    role: 'Research Analyst (Simulated)',
+    id: 'agent-receptionist-01',
+    displayName: 'Willow Receptionist',
+    role: 'Front Desk Coordinator (Simulated)',
     description:
-      'Simulated placeholder representing a research employee. In Phase 3 this department will reflect your real Hermes researchers.',
-    departmentId: 'research',
-    workstationId: 'ws-research-01',
+      'Simulated HQ front-desk character welcoming visitors at the Ground Floor main entrance and directory.',
+    departmentId: 'reception',
+    workstationId: 'ws-reception-01',
     runtimeType: 'simulated',
-    modelProvider: undefined,
-    modelId: undefined,
-    capabilities: ['source-analysis', 'tool-comparison', 'brief-summaries'],
+    capabilities: ['visitor-welcome', 'directory-guidance'],
     status: 'working',
-    observableActivity: 'Researching',
-    currentTaskId: 'task-sim-01',
-    lastHeartbeatAt: nowIso(0),
-    connectionState: 'simulated',
-    isSimulated: true,
-  },
-  {
-    id: 'agent-developer-01',
-    displayName: 'Developer 01',
-    role: 'Software Developer (Simulated)',
-    description:
-      'Simulated placeholder representing a software engineering agent for websites, applications, and internal tools.',
-    departmentId: 'development',
-    workstationId: 'ws-dev-01',
-    runtimeType: 'simulated',
-    modelProvider: undefined,
-    modelId: undefined,
-    capabilities: ['typescript', 'python', 'prototyping', 'debugging'],
-    status: 'working',
-    observableActivity: 'Working',
-    currentTaskId: 'task-sim-02',
+    observableActivity: 'Welcoming visitors',
+    currentTaskId: 'task-sim-reception',
     lastHeartbeatAt: nowIso(0),
     connectionState: 'simulated',
     isSimulated: true,
@@ -125,19 +43,68 @@ const SIMULATED_AGENTS: Agent[] = [
   {
     id: 'agent-pa-01',
     displayName: 'Personal Assistant 01',
-    role: 'Personal Daily Assistant (Simulated)',
+    role: 'CEO Personal Assistant (Simulated)',
     description:
-      'Simulated placeholder representing a daily assistant for tasks, reminders, and activity summaries once integrations are authorized.',
-    departmentId: 'management',
-    workstationId: 'ws-management-01',
+      'Simulated placeholder seated at the dedicated assistant workstation inside the 3rd-floor CEO Master Office. Ready to connect to real personal assistant workflows later.',
+    departmentId: 'executive',
+    workstationId: 'ws-ceo-pa-01',
     runtimeType: 'simulated',
-    modelProvider: undefined,
-    modelId: undefined,
-    capabilities: ['daily-briefing', 'task-organization', 'reminders'],
+    capabilities: ['daily-briefing', 'task-organization', 'reminders', 'scheduling'],
     status: 'idle',
     observableActivity: 'Idle',
     currentTaskId: null,
+    lastHeartbeatAt: nowIso(0),
+    connectionState: 'simulated',
+    isSimulated: true,
+  },
+  {
+    id: 'agent-hq-host-01',
+    displayName: 'HQ Staff — Alex',
+    role: 'Simulated HQ Staff (Ambient)',
+    description:
+      'Simulated headquarters staff member demonstrating lively cafeteria, lobby, and garden routines.',
+    departmentId: 'cafeteria',
+    workstationId: null,
+    runtimeType: 'simulated',
+    capabilities: ['hq-ambient-routine'],
+    status: 'idle',
+    observableActivity: 'On break',
+    currentTaskId: null,
     lastHeartbeatAt: nowIso(1),
+    connectionState: 'simulated',
+    isSimulated: true,
+  },
+  {
+    id: 'agent-hq-host-02',
+    displayName: 'HQ Staff — Maya',
+    role: 'Simulated HQ Staff (Ambient)',
+    description:
+      'Simulated headquarters staff member demonstrating hallway movement, meetings, and social interactions.',
+    departmentId: 'lounge',
+    workstationId: null,
+    runtimeType: 'simulated',
+    capabilities: ['hq-ambient-routine'],
+    status: 'idle',
+    observableActivity: 'Socializing',
+    currentTaskId: null,
+    lastHeartbeatAt: nowIso(1),
+    connectionState: 'simulated',
+    isSimulated: true,
+  },
+  {
+    id: 'agent-hq-host-03',
+    displayName: 'HQ Staff — Sam',
+    role: 'Simulated HQ Staff (Ambient)',
+    description:
+      'Simulated headquarters staff member demonstrating outdoor garden walks and meeting room visits.',
+    departmentId: 'garden',
+    workstationId: null,
+    runtimeType: 'simulated',
+    capabilities: ['hq-ambient-routine'],
+    status: 'idle',
+    observableActivity: 'Garden walk',
+    currentTaskId: null,
+    lastHeartbeatAt: nowIso(2),
     connectionState: 'simulated',
     isSimulated: true,
   },
@@ -145,46 +112,32 @@ const SIMULATED_AGENTS: Agent[] = [
 
 const SIMULATED_TASKS: Task[] = [
   {
-    id: 'task-sim-01',
-    title: 'Compare multi-agent event schemas',
+    id: 'task-sim-reception',
+    title: 'Maintain Willow HQ floor directory',
     description:
-      'Simulated research task reviewing observable status models and heartbeat intervals for future backend integration.',
-    assignedAgentId: 'agent-researcher-01',
+      'Simulated front-desk demonstration task keeping lobby visitor guidance active.',
+    assignedAgentId: 'agent-receptionist-01',
     status: 'in_progress',
     priority: 'normal',
-    createdAt: nowIso(24),
-    startedAt: nowIso(18),
+    createdAt: nowIso(45),
+    startedAt: nowIso(40),
     completedAt: null,
-    progressPercent: 62,
+    progressPercent: 70,
     isSimulated: true,
   },
   {
-    id: 'task-sim-02',
-    title: 'Prototype 3D office workstation components',
+    id: 'task-sim-briefing',
+    title: 'Prepare CEO executive morning briefing',
     description:
-      'Simulated development task assembling reusable low-poly desks, chairs, and character rigs.',
-    assignedAgentId: 'agent-developer-01',
-    status: 'in_progress',
-    priority: 'high',
-    createdAt: nowIso(35),
-    startedAt: nowIso(30),
-    completedAt: null,
-    progressPercent: 78,
-    isSimulated: true,
-  },
-  {
-    id: 'task-sim-03',
-    title: 'Prepare morning project summary',
-    description:
-      'Simulated personal assistant task completed earlier today. Waiting for the next assignment.',
+      'Simulated executive assistant task completed earlier today (no external services connected).',
     assignedAgentId: 'agent-pa-01',
     status: 'completed',
     priority: 'normal',
-    createdAt: nowIso(90),
-    startedAt: nowIso(85),
-    completedAt: nowIso(70),
+    createdAt: nowIso(95),
+    startedAt: nowIso(90),
+    completedAt: nowIso(75),
     progressPercent: 100,
-    outputSummary: 'Simulated summary archived (no external services connected).',
+    outputSummary: 'Simulated summary archived locally.',
     isSimulated: true,
   },
 ];
@@ -194,57 +147,42 @@ const INITIAL_EVENTS: OfficeEvent[] = [
     id: 'evt-sim-01',
     type: 'agent.registered',
     timestamp: nowIso(40),
-    agentId: 'agent-researcher-01',
-    summary: 'Researcher 01 loaded (simulated fixture).',
+    agentId: 'agent-receptionist-01',
+    summary: 'Willow Receptionist loaded on Ground Floor (simulated).',
     isSimulated: true,
   },
   {
     id: 'evt-sim-02',
     type: 'agent.registered',
     timestamp: nowIso(39),
-    agentId: 'agent-developer-01',
-    summary: 'Developer 01 loaded (simulated fixture).',
+    agentId: 'agent-pa-01',
+    summary: 'Personal Assistant 01 loaded in 3rd-Floor CEO Suite (simulated).',
     isSimulated: true,
   },
   {
     id: 'evt-sim-03',
-    type: 'agent.registered',
+    type: 'task.started',
     timestamp: nowIso(38),
-    agentId: 'agent-pa-01',
-    summary: 'Personal Assistant 01 loaded (simulated fixture).',
-    isSimulated: true,
-  },
-  {
-    id: 'evt-sim-04',
-    type: 'task.started',
-    timestamp: nowIso(30),
-    agentId: 'agent-developer-01',
-    taskId: 'task-sim-02',
-    summary: 'Developer 01 started simulated task "Prototype 3D office workstation components".',
-    isSimulated: true,
-  },
-  {
-    id: 'evt-sim-05',
-    type: 'task.started',
-    timestamp: nowIso(18),
-    agentId: 'agent-researcher-01',
-    taskId: 'task-sim-01',
-    summary: 'Researcher 01 started simulated task "Compare multi-agent event schemas".',
+    agentId: 'agent-receptionist-01',
+    taskId: 'task-sim-reception',
+    summary: 'Willow HQ Stage 1 blueprint initialized — 7 Floor-2 department rooms ready for future AI agents.',
     isSimulated: true,
   },
 ];
 
 /**
- * Phase 1 simulated data provider.
- * Implements OfficeDataSource so Phase 2 can swap in a FastAPI HTTP + WebSocket client.
+ * Simulated data provider implementing OfficeDataSource.
+ * Future backend integration replaces this provider with HTTP + WebSockets
+ * without rewriting the 3D Willow Headquarters scene.
  */
 export class SimulatedOfficeDataSource implements OfficeDataSource {
   readonly mode = 'simulated' as const;
 
   async getSnapshot(): Promise<OfficeSnapshot> {
     return {
-      departments: SIMULATED_DEPARTMENTS,
-      workstations: SIMULATED_WORKSTATIONS,
+      departments: WILLOW_DEPARTMENTS,
+      rooms: WILLOW_ROOMS,
+      workstations: WILLOW_WORKSTATIONS,
       agents: SIMULATED_AGENTS,
       tasks: SIMULATED_TASKS,
       recentEvents: [...INITIAL_EVENTS].reverse(),
@@ -254,9 +192,8 @@ export class SimulatedOfficeDataSource implements OfficeDataSource {
 
   subscribe(onEvent: (event: OfficeEvent) => void): () => void {
     let counter = 10;
-    const heartbeatAgents = ['agent-researcher-01', 'agent-developer-01', 'agent-pa-01'];
+    const heartbeatAgents = ['agent-receptionist-01', 'agent-pa-01'];
 
-    // Emit gentle simulated heartbeats every 15s to demonstrate the live event pipeline.
     const intervalId = window.setInterval(() => {
       const agentId = heartbeatAgents[counter % heartbeatAgents.length];
       const agent = SIMULATED_AGENTS.find((item) => item.id === agentId);
@@ -270,7 +207,7 @@ export class SimulatedOfficeDataSource implements OfficeDataSource {
         summary: `${agent?.displayName ?? agentId} simulated heartbeat received.`,
         isSimulated: true,
       });
-    }, 15_000);
+    }, 18_000);
 
     return () => {
       window.clearInterval(intervalId);

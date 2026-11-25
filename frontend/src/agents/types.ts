@@ -1,18 +1,32 @@
 /**
- * Core domain types for AI Office.
+ * Core domain types for Willow Headquarters (AI Office).
  *
- * These interfaces are designed to stay stable from Phase 1 (simulated data)
- * through Phase 2+ (FastAPI backend + Hermes + independent Python agents).
+ * Designed to stay stable from simulated HQ staging through Phase 2+
+ * (FastAPI backend + Hermes + independent Python agents).
  */
+
+export type FloorNumber = 0 | 1 | 2;
+
+export type FloorViewMode = 'all' | FloorNumber;
 
 export type DepartmentId =
   | 'reception'
-  | 'management'
+  | 'lobby'
+  | 'cafeteria'
+  | 'meeting'
+  | 'garden'
+  | 'lounge'
+  | 'restrooms'
+  | 'shared'
   | 'research'
   | 'development'
   | 'content'
   | 'marketing'
-  | 'meeting';
+  | 'admin'
+  | 'operations'
+  | 'expansion'
+  | 'executive'
+  | 'executive_support';
 
 /**
  * Standardized observable agent statuses shared across all runtimes.
@@ -41,9 +55,58 @@ export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 
 export type InteractionMode = 'management' | 'exploration';
 
+export type WallSide = 'north' | 'south' | 'east' | 'west';
+
+export type WallStyle = 'solid' | 'glass' | 'window' | 'open';
+
+export interface Rect2D {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface DoorOpening {
+  side: WallSide;
+  /** Center coordinate along X (for north/south walls) or Z (for east/west walls). */
+  center: number;
+  width: number;
+  kind: 'single' | 'double' | 'glass-double' | 'open-arch';
+  connectsTo: string;
+}
+
+export type RoomCategory =
+  | 'public'
+  | 'circulation'
+  | 'meeting'
+  | 'department'
+  | 'executive'
+  | 'facility'
+  | 'outdoor';
+
+export interface RoomDefinition {
+  id: string;
+  name: string;
+  shortLabel: string;
+  floor: FloorNumber;
+  departmentId: DepartmentId;
+  category: RoomCategory;
+  description: string;
+  bounds: Rect2D;
+  accentColor: string;
+  floorMaterial: 'wood' | 'walnut' | 'tile' | 'carpet' | 'stone' | 'grass' | 'terrace';
+  walls: Record<WallSide, WallStyle>;
+  doors: DoorOpening[];
+  /** Number of future agent workstation slots this room is designed to accommodate. */
+  expansionCapacity: number;
+  /** True for the 7 2nd-floor departments + executive expansion rooms kept empty initially. */
+  reservedForFutureAgents?: boolean;
+}
+
 export interface Department {
   id: DepartmentId;
   name: string;
+  floor: FloorNumber;
   description: string;
   accentColor: string;
 }
@@ -51,10 +114,13 @@ export interface Department {
 export interface Workstation {
   id: string;
   label: string;
+  floor: FloorNumber;
+  roomId: string;
   departmentId: DepartmentId;
   assignedAgentId: string | null;
   position: [number, number, number];
   rotationY: number;
+  kind: 'standard' | 'dev' | 'editing' | 'operations' | 'executive' | 'assistant' | 'reception';
 }
 
 export interface Agent {
@@ -127,6 +193,7 @@ export interface OfficeEvent {
 
 export interface OfficeSnapshot {
   departments: Department[];
+  rooms: RoomDefinition[];
   workstations: Workstation[];
   agents: Agent[];
   tasks: Task[];

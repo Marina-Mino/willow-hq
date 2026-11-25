@@ -5,6 +5,7 @@ export function ControlsHint() {
   const nearbyInteractable = useOfficeStore((s) => s.nearbyInteractable);
   const selectAgent = useOfficeStore((s) => s.selectAgent);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
+  const selectRoom = useOfficeStore((s) => s.selectRoom);
 
   return (
     <div className="pointer-events-none fixed bottom-4 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
@@ -14,7 +15,9 @@ export function ControlsHint() {
           onClick={() =>
             nearbyInteractable.type === 'agent'
               ? selectAgent(nearbyInteractable.id)
-              : selectWorkstation(nearbyInteractable.id)
+              : nearbyInteractable.type === 'workstation'
+                ? selectWorkstation(nearbyInteractable.id)
+                : selectRoom(nearbyInteractable.id)
           }
           className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full border border-emerald-400/50 bg-emerald-500/90 px-4 py-1.5 text-xs font-semibold text-slate-950 shadow-lg backdrop-blur-sm transition hover:bg-emerald-400"
         >

@@ -1,144 +1,89 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
+import type { ComponentRef } from 'react';
+import type { FloorViewMode } from '../../agents/types';
 import { useOfficeStore } from '../../hooks/useOfficeStore';
-import {
-  EmployeeCharacter,
-  type CharacterAppearance,
-} from '../characters/EmployeeCharacter';
+import { getFloorY } from '../blueprint';
 import { PlayerAvatar } from '../characters/PlayerAvatar';
-import { DepartmentZones } from '../departments/DepartmentZones';
-import { OfficeEnvironment } from '../furniture/OfficeEnvironment';
-import { WorkstationMesh } from '../furniture/WorkstationMesh';
-
-const AGENT_APPEARANCES: Record<string, CharacterAppearance> = {
-  'agent-researcher-01': {
-    hairColor: '#F4C430',
-    skinColor: '#FAD3B2',
-    jacketColor: '#6D4C41',
-    tieColor: '#D97706',
-  },
-  'agent-developer-01': {
-    hairColor: '#3B2F2F',
-    skinColor: '#F3C6A5',
-    jacketColor: '#4F46E5',
-    tieColor: '#38BDF8',
-  },
-  'agent-pa-01': {
-    hairColor: '#8B4513',
-    skinColor: '#FCE0C6',
-    jacketColor: '#0F766E',
-    tieColor: '#F59E0B',
-  },
-};
-
-const WORKSTATION_VISUALS: Record<string, { chairColor: string; screenColor: string }> = {
-  'ws-management-01': { chairColor: '#14B8A6', screenColor: '#A7F3D0' },
-  'ws-research-01': { chairColor: '#D9463E', screenColor: '#93C5FD' },
-  'ws-dev-01': { chairColor: '#6366F1', screenColor: '#C4B5FD' },
-};
+import { BlueprintMassingView } from '../structure/BlueprintMassingView';
 
 /**
- * Resets camera smoothly when returning to Management Mode so OrbitControls starts from a great overview.
+ * Management camera rig that smoothly repositions elevation when switching floors.
  */
-function ManagementCameraRig() {
+function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMode }) {
   const { camera } = useThree();
+  const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
 
   useEffect(() => {
-    camera.position.set(11.5, 10.5, 12.5);
-    camera.lookAt(0, 0.6, -1.0);
-  }, [camera]);
+    const targetY =
+      activeFloorView === 'all' ? 3.5 : getFloorY(activeFloorView) + 0.6;
+    const camPos: [number, number, number] =
+      activeFloorView === 'all'
+        ? [44, 34, 46]
+        : [30, targetY + 28, 34];
+
+    camera.position.set(...camPos);
+    if (controlsRef.current) {
+      controlsRef.current.target.set(3, targetY, 2);
+      controlsRef.current.update();
+    } else {
+      camera.lookAt(3, targetY, 2);
+    }
+  }, [activeFloorView, camera]);
 
   return (
     <OrbitControls
+      ref={controlsRef}
       makeDefault
-      target={[0, 0.6, -1.0]}
+      target={[2, 3.5, 1]}
       enableDamping
       dampingFactor={0.08}
-      minDistance={5}
-      maxDistance={26}
-      maxPolarAngle={Math.PI / 2.15}
-      minPolarAngle={0.25}
+      minDistance={10}
+      maxDistance={85}
+      maxPolarAngle={Math.PI / 2.08}
+      minPolarAngle={0.18}
     />
   );
 }
 
 /**
- * Main 3D AI Office scene canvas.
+ * Main 3D Willow Headquarters scene canvas.
+ * Currently renders Stage 1 Architectural Massing Layout; Stages 2-5 plug full
+ * structure, room interiors, upgraded characters, and office life simulation here.
  */
 export function OfficeScene() {
-  const departments = useOfficeStore((s) => s.departments);
+  const rooms = useOfficeStore((s) => s.rooms);
   const workstations = useOfficeStore((s) => s.workstations);
   const agents = useOfficeStore((s) => s.agents);
   const interactionMode = useOfficeStore((s) => s.interactionMode);
+  const activeFloorView = useOfficeStore((s) => s.activeFloorView);
   const selectedTarget = useOfficeStore((s) => s.selectedTarget);
-  const selectAgent = useOfficeStore((s) => s.selectAgent);
+  const selectRoom = useOfficeStore((s) => s.selectRoom);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
   const clearSelection = useOfficeStore((s) => s.clearSelection);
 
   return (
     <Canvas
       shadows
-      camera={{ position: [11.5, 10.5, 12.5], fov: 44 }}
+      camera={{ position: [44, 34, 46], fov: 42, near: 0.2, far: 250 }}
       onPointerMissed={() => clearSelection()}
       className="h-full w-full"
     >
-      <OfficeEnvironment />
-      <DepartmentZones />
+      <BlueprintMassingView
+        rooms={rooms}
+        workstations={workstations}
+        activeFloorView={activeFloorView}
+        selectedRoomId={selectedTarget?.type === 'room' ? selectedTarget.id : null}
+        selectedWorkstationId={
+          selectedTarget?.type === 'workstation' ? selectedTarget.id : null
+        }
+        onSelectRoom={selectRoom}
+        onSelectWorkstation={selectWorkstation}
+      />
 
-      {/* Render workstations from shared state */}
-      {workstations.map((ws) => {
-        const department = departments.find((d) => d.id === ws.departmentId);
-        const visuals = WORKSTATION_VISUALS[ws.id] ?? {
-          chairColor: '#D9463E',
-          screenColor: '#93C5FD',
-        };
-        const isSelected =
-          selectedTarget?.type === 'workstation' && selectedTarget.id === ws.id;
-
-        return (
-          <WorkstationMesh
-            key={ws.id}
-            workstation={ws}
-            accentColor={department?.accentColor ?? '#38BDF8'}
-            chairColor={visuals.chairColor}
-            screenColor={visuals.screenColor}
-            isSelected={isSelected}
-            onSelect={selectWorkstation}
-          />
-        );
-      })}
-
-      {/* Render registered / simulated employees seated at their assigned workstations */}
-      {agents.map((agent) => {
-        const ws = workstations.find((item) => item.id === agent.workstationId);
-        if (!ws) return null;
-
-        const appearance = AGENT_APPEARANCES[agent.id] ?? {
-          hairColor: '#F4C430',
-          skinColor: '#FAD3B2',
-          jacketColor: '#475569',
-          tieColor: '#38BDF8',
-        };
-
-        const isSelected =
-          selectedTarget?.type === 'agent' && selectedTarget.id === agent.id;
-
-        return (
-          <EmployeeCharacter
-            key={agent.id}
-            agent={agent}
-            position={[ws.position[0], ws.position[1], ws.position[2] + 0.88]}
-            appearance={appearance}
-            isSelected={isSelected}
-            onSelect={selectAgent}
-          />
-        );
-      })}
-
-      {/* Mutually exclusive mode controllers to avoid camera/input conflicts */}
       {interactionMode === 'management' ? (
-        <ManagementCameraRig />
+        <ManagementCameraRig activeFloorView={activeFloorView} />
       ) : (
         <PlayerAvatar agents={agents} workstations={workstations} />
       )}
