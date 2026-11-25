@@ -4,8 +4,10 @@ import type { Workstation } from '../../agents/types';
 import { getScreenTexture, type ScreenTheme } from '../materials/screenTextures';
 import { getPolygonPropGeometries } from './polygonPropBuilder';
 import {
+  BriefcaseProp,
   DeskClutterSet,
   FacetedGlobe,
+  FloorBookPile,
   MeetingTableClutter,
   MiniShuttleModel,
   NeonCactusLamp,
@@ -1254,9 +1256,14 @@ export function DetailedWorkstation({
         <meshStandardMaterial color="#374151" roughness={0.55} flatShading />
       </mesh>
 
-      {/* RGB AI Compute PC Tower + Faceted Trash Can under/beside desk (Screenshot_11!) */}
+      {/* RGB AI Compute PC Tower + Faceted Trash Can + Aluminum Briefcase / Book Pile (Screenshot_11!) */}
       <RgbPcTower position={[-deskWidth / 2 + 0.34, 0, -0.08]} glowColor={pcGlowColor} />
       <TrashCanWithPapers position={[deskWidth / 2 + 0.28, 0, 0.18]} />
+      {variantSeed % 2 === 0 ? (
+        <BriefcaseProp position={[-deskWidth / 2 - 0.16, 0, 0.24]} rotationY={1.38} />
+      ) : (
+        <FloorBookPile position={[-deskWidth / 2 - 0.22, 0, 0.22]} rotationY={0.35} />
+      )}
 
       {/* Angled Dual Thin-Bezel Monitors + V-Stands */}
       {[-0.44, 0.44].map((mx, idx) => (
@@ -1289,7 +1296,7 @@ export function DetailedWorkstation({
         </group>
       ))}
 
-      {/* Dark Desk Mat + Mechanical Keyboard + Mouse */}
+      {/* Dark Desk Mat + Mechanical Keyboard + Mouse + Colorful Rubik's Cube */}
       <mesh position={[0, 0.802, 0.22]}>
         <boxGeometry args={[0.82, 0.008, 0.34]} />
         <meshStandardMaterial color="#1F242D" roughness={0.88} flatShading />
@@ -1301,6 +1308,11 @@ export function DetailedWorkstation({
       <mesh position={[0.26, 0.815, 0.23]}>
         <boxGeometry args={[0.068, 0.02, 0.1]} />
         <meshStandardMaterial color="#475569" roughness={0.45} flatShading />
+      </mesh>
+      {/* Cute low-poly Rubik's cube & coffee coaster */}
+      <mesh position={[-0.56, 0.832, -0.02]} rotation={[0, 0.42, 0]}>
+        <boxGeometry args={[0.068, 0.068, 0.068]} />
+        <meshStandardMaterial color={variantSeed % 2 === 0 ? '#EAB308' : '#38BDF8'} flatShading />
       </mesh>
 
       {/* Studio Speakers & Tilted Drawing Tablet on Content Editing Desks (Screenshot_11!) */}

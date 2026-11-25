@@ -1264,3 +1264,552 @@ export function ExitSign({
     </group>
   );
 }
+
+/**
+ * Rolling Janitor Utility Cart with grey drum, yellow canvas bag, cartons & mop (Screenshot_05!).
+ */
+export function JanitorUtilityCart({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Base wheeled chassis */}
+      <mesh position={[0, 0.14, 0]} castShadow>
+        <boxGeometry args={[1.18, 0.08, 0.62]} />
+        <meshStandardMaterial color="#374151" roughness={0.55} flatShading />
+      </mesh>
+      {[
+        [-0.46, 0.06, -0.24],
+        [0.46, 0.06, -0.24],
+        [-0.46, 0.06, 0.24],
+        [0.46, 0.06, 0.24],
+      ].map(([x, y, z], i) => (
+        <mesh key={i} position={[x, y, z]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.06, 0.06, 0.04, 6]} />
+          <meshStandardMaterial color="#181C22" flatShading />
+        </mesh>
+      ))}
+      {/* Grey round trash barrel on left */}
+      <mesh position={[-0.4, 0.54, 0]} castShadow>
+        <cylinderGeometry args={[0.24, 0.2, 0.72, 8]} />
+        <meshStandardMaterial color="#64748B" roughness={0.65} flatShading />
+      </mesh>
+      {/* Yellow vinyl laundry/waste bag on right */}
+      <mesh position={[0.4, 0.5, 0]} castShadow>
+        <boxGeometry args={[0.34, 0.66, 0.44]} />
+        <meshStandardMaterial color="#D9A726" roughness={0.78} flatShading />
+      </mesh>
+      {/* Center wooden/steel shelves stacked with cardboard boxes & spray bottles */}
+      {[0.46, 0.82].map((sy, idx) => (
+        <mesh key={idx} position={[0, sy, 0]} castShadow>
+          <boxGeometry args={[0.46, 0.05, 0.56]} />
+          <meshStandardMaterial color="#4B5563" flatShading />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.62, 0]} castShadow>
+        <boxGeometry args={[0.34, 0.26, 0.36]} />
+        <meshStandardMaterial color="#B58B5E" roughness={0.88} flatShading />
+      </mesh>
+      {/* Cleaning bottles on top tray */}
+      <mesh position={[-0.08, 0.94, 0.08]}>
+        <cylinderGeometry args={[0.036, 0.04, 0.18, 6]} />
+        <meshStandardMaterial color="#38BDF8" flatShading />
+      </mesh>
+      <mesh position={[0.06, 0.92, -0.06]}>
+        <cylinderGeometry args={[0.032, 0.036, 0.14, 6]} />
+        <meshStandardMaterial color="#F8FAFC" flatShading />
+      </mesh>
+      {/* Leaning wooden broom handle */}
+      <mesh position={[-0.56, 0.68, 0.24]} rotation={[0.14, 0, -0.12]}>
+        <cylinderGeometry args={[0.016, 0.016, 1.32, 6]} />
+        <meshStandardMaterial color="#A87A51" flatShading />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Office Print / Fax & Paper Credenza Station (directly inspired by Screenshot_11 bottom!).
+ */
+export function OfficePrinterStation({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Low oak & steel credenza */}
+      <mesh position={[0, 0.38, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.52, 0.74, 0.68]} />
+        <meshStandardMaterial color="#8E6A49" roughness={0.72} flatShading />
+      </mesh>
+      <mesh position={[0, 0.77, 0]} castShadow>
+        <boxGeometry args={[1.58, 0.055, 0.74]} />
+        <meshStandardMaterial color="#A87E56" roughness={0.66} flatShading />
+      </mesh>
+      {/* Chunky dark-slate office printer / fax with protruding paper tray */}
+      <group position={[-0.24, 0.8, -0.02]}>
+        <mesh position={[0, 0.14, 0]} castShadow>
+          <boxGeometry args={[0.62, 0.28, 0.44]} />
+          <meshStandardMaterial color="#374151" roughness={0.5} flatShading />
+        </mesh>
+        <mesh position={[0, 0.28, -0.14]} rotation={[-0.45, 0, 0]}>
+          <boxGeometry args={[0.42, 0.24, 0.02]} />
+          <meshStandardMaterial color="#1E242D" flatShading />
+        </mesh>
+        {/* White printed sheets sticking out */}
+        <mesh position={[0, 0.3, -0.12]} rotation={[-0.45, 0, 0]}>
+          <boxGeometry args={[0.32, 0.22, 0.01]} />
+          <meshStandardMaterial color="#F8FAFC" />
+        </mesh>
+        <mesh position={[0, 0.07, 0.26]} rotation={[0.12, 0, 0]}>
+          <boxGeometry args={[0.34, 0.012, 0.22]} />
+          <meshStandardMaterial color="#F8FAFC" />
+        </mesh>
+      </group>
+      {/* Blue desk organizer, magazine & coffee cup */}
+      <mesh position={[0.36, 0.85, -0.08]} rotation={[0, -0.22, 0]}>
+        <boxGeometry args={[0.2, 0.1, 0.16]} />
+        <meshStandardMaterial color="#4B77A9" roughness={0.6} flatShading />
+      </mesh>
+      <mesh position={[0.38, 0.81, 0.16]} rotation={[0, 0.18, 0]}>
+        <boxGeometry args={[0.28, 0.016, 0.22]} />
+        <meshStandardMaterial color="#D6688B" roughness={0.65} flatShading />
+      </mesh>
+      <TakeawayCoffeeCup position={[0.62, 0.8, 0.08]} cupColor="#2F6B6F" />
+    </group>
+  );
+}
+
+/**
+ * Glowing Mission-Control Server Rack Tower (for Agent Ops Room 6 & Development Room 2!).
+ */
+export function ServerRackTower({
+  position,
+  rotationY = 0,
+  ledColor = '#22C55E',
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  ledColor?: string;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 1.08, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.88, 2.16, 0.78]} />
+        <meshStandardMaterial color="#1E242D" roughness={0.48} metalness={0.3} flatShading />
+      </mesh>
+      {/* Front server blade slots & glowing telemetry LED bars */}
+      {[0.38, 0.72, 1.06, 1.4, 1.74].map((by, idx) => (
+        <group key={idx} position={[0, by, 0.398]}>
+          <mesh>
+            <boxGeometry args={[0.74, 0.22, 0.02]} />
+            <meshStandardMaterial color="#2D3440" roughness={0.5} flatShading />
+          </mesh>
+          <mesh position={[-0.24, 0.04, 0.014]}>
+            <boxGeometry args={[0.16, 0.028, 0.008]} />
+            <meshStandardMaterial
+              color={idx % 2 === 0 ? ledColor : '#38BDF8'}
+              emissive={idx % 2 === 0 ? ledColor : '#38BDF8'}
+              emissiveIntensity={1.15}
+            />
+          </mesh>
+          <mesh position={[0.22, -0.04, 0.014]}>
+            <boxGeometry args={[0.22, 0.022, 0.008]} />
+            <meshStandardMaterial
+              color={idx === 2 ? '#F59E0B' : ledColor}
+              emissive={idx === 2 ? '#F59E0B' : ledColor}
+              emissiveIntensity={0.95}
+            />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Freestanding Tripod Whiteboard / Flipchart Easel for brainstorming rooms!
+ */
+export function WhiteboardEasel({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  const chartTex = useMemo(() => getScreenTexture('profits-chart'), []);
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Three angled aluminum tripod legs */}
+      <mesh position={[-0.36, 0.85, 0.14]} rotation={[0.14, 0, -0.14]} castShadow>
+        <cylinderGeometry args={[0.02, 0.02, 1.76, 5]} />
+        <meshStandardMaterial color="#475569" metalness={0.5} flatShading />
+      </mesh>
+      <mesh position={[0.36, 0.85, 0.14]} rotation={[0.14, 0, 0.14]} castShadow>
+        <cylinderGeometry args={[0.02, 0.02, 1.76, 5]} />
+        <meshStandardMaterial color="#475569" metalness={0.5} flatShading />
+      </mesh>
+      <mesh position={[0, 0.84, -0.34]} rotation={[-0.34, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.02, 0.02, 1.78, 5]} />
+        <meshStandardMaterial color="#475569" metalness={0.5} flatShading />
+      </mesh>
+      {/* Tilted flipchart whiteboard pad + marker ledge */}
+      <group position={[0, 1.38, 0.08]} rotation={[-0.14, 0, 0]}>
+        <mesh castShadow>
+          <boxGeometry args={[0.92, 1.12, 0.05]} />
+          <meshStandardMaterial color="#CBD5E1" roughness={0.5} flatShading />
+        </mesh>
+        <mesh position={[0, 0, 0.03]}>
+          <planeGeometry args={[0.84, 1.02]} />
+          <meshStandardMaterial map={chartTex} roughness={0.65} />
+        </mesh>
+        <mesh position={[0, -0.56, 0.06]}>
+          <boxGeometry args={[0.86, 0.04, 0.08]} />
+          <meshStandardMaterial color="#334155" flatShading />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/**
+ * Long Architectural Indoor Planter Trough packed with faceted greenery (Screenshot_04 left!).
+ */
+export function IndoorPlanterTrough({
+  position,
+  rotationY = 0,
+  length = 2.2,
+  boxColor = '#D2CCC1',
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  length?: number;
+  boxColor?: string;
+}) {
+  const geos = useMemo(() => getPolygonPropGeometries(), []);
+  const count = Math.max(4, Math.floor(length * 3.2));
+
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0.28, 0]} castShadow receiveShadow>
+        <boxGeometry args={[length, 0.56, 0.44]} />
+        <meshStandardMaterial color={boxColor} roughness={0.8} flatShading />
+      </mesh>
+      {/* Top wood/stone coping rim */}
+      <mesh position={[0, 0.57, 0]}>
+        <boxGeometry args={[length + 0.06, 0.05, 0.48]} />
+        <meshStandardMaterial color="#8A6446" roughness={0.72} flatShading />
+      </mesh>
+      <mesh position={[0, 0.54, 0]}>
+        <boxGeometry args={[length - 0.1, 0.04, 0.34]} />
+        <meshStandardMaterial color="#4A3526" roughness={0.95} flatShading />
+      </mesh>
+      {Array.from({ length: count }).map((_, i) => {
+        const x = -length / 2 + 0.22 + (i * (length - 0.44)) / (count - 1);
+        const col = i % 3 === 0 ? '#5C8F52' : i % 3 === 1 ? '#70A65E' : '#4A7D43';
+        return (
+          <group key={i} position={[x, 0.54, (i % 2 === 0 ? -0.06 : 0.06)]}>
+            <mesh
+              geometry={geos.snakeLeaf}
+              rotation={[0.12, i * 0.9, (i % 2 === 0 ? 0.1 : -0.1)]}
+              scale={[1.05, 0.85 + (i % 3) * 0.14, 1.05]}
+              castShadow
+            >
+              <meshStandardMaterial color={col} roughness={0.78} flatShading />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/**
+ * Tall Slanted Wooden Magazine & Brochure Display Rack for Reception, Lounges & Marketing!
+ */
+export function MagazineRack({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  const covers = ['#C85A4A', '#3B6E8C', '#D4A359', '#4E8068', '#7C5A8A', '#D67B48'];
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0.72, 0]} castShadow>
+        <boxGeometry args={[0.88, 1.44, 0.34]} />
+        <meshStandardMaterial color="#7C5336" roughness={0.72} flatShading />
+      </mesh>
+      {[0.38, 0.76, 1.14].map((ry, r) => (
+        <group key={r} position={[0, ry, 0.17]}>
+          <mesh position={[0, -0.06, 0.04]}>
+            <boxGeometry args={[0.82, 0.04, 0.1]} />
+            <meshStandardMaterial color="#5C3D28" flatShading />
+          </mesh>
+          {[-0.24, 0, 0.24].map((mx, c) => (
+            <mesh key={c} position={[mx, 0.08, 0.04]} rotation={[-0.14, 0, 0]}>
+              <boxGeometry args={[0.2, 0.26, 0.025]} />
+              <meshStandardMaterial color={covers[(r * 3 + c) % covers.length]} roughness={0.62} flatShading />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Real Estate Architectural Scale-Model Display Table (for Room 4 Marketing & Real Estate!).
+ */
+export function ArchitecturalModelTable({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Display pedestal table */}
+      <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.65, 0.84, 1.15]} />
+        <meshStandardMaterial color="#ECEAE4" roughness={0.55} flatShading />
+      </mesh>
+      {/* Green landscaped scale-model terrain base */}
+      <mesh position={[0, 0.86, 0]}>
+        <boxGeometry args={[1.48, 0.05, 0.98]} />
+        <meshStandardMaterial color="#6DA853" roughness={0.85} flatShading />
+      </mesh>
+      {/* Miniature road & driveways */}
+      <mesh position={[0, 0.89, 0.22]}>
+        <boxGeometry args={[1.46, 0.015, 0.2]} />
+        <meshStandardMaterial color="#64748B" flatShading />
+      </mesh>
+      {/* Miniature low-poly architectural homes & modern villa */}
+      <group position={[-0.38, 0.89, -0.14]}>
+        <mesh position={[0, 0.12, 0]} castShadow>
+          <boxGeometry args={[0.38, 0.24, 0.3]} />
+          <meshStandardMaterial color="#F8FAFC" flatShading />
+        </mesh>
+        <mesh position={[0, 0.3, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
+          <coneGeometry args={[0.3, 0.16, 4]} />
+          <meshStandardMaterial color="#B85D3B" flatShading />
+        </mesh>
+      </group>
+      <group position={[0.26, 0.89, -0.12]}>
+        <mesh position={[0, 0.16, 0]} castShadow>
+          <boxGeometry args={[0.48, 0.32, 0.34]} />
+          <meshStandardMaterial color="#E5DED0" flatShading />
+        </mesh>
+        <mesh position={[0.14, 0.36, 0]} castShadow>
+          <boxGeometry args={[0.24, 0.12, 0.32]} />
+          <meshStandardMaterial color="#38BDF8" roughness={0.2} flatShading />
+        </mesh>
+      </group>
+      {/* Miniature faceted trees */}
+      {[
+        [-0.64, -0.34],
+        [-0.08, -0.32],
+        [0.62, -0.26],
+      ].map(([tx, tz], i) => (
+        <mesh key={i} position={[tx, 1.0, tz]}>
+          <dodecahedronGeometry args={[0.09, 0]} />
+          <meshStandardMaterial color="#4D8A47" flatShading />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Sleek Silver Aluminum Briefcase (Screenshot_11 bottom-left!).
+ */
+export function BriefcaseProp({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0.2, 0]} castShadow>
+        <boxGeometry args={[0.46, 0.34, 0.11]} />
+        <meshStandardMaterial color="#CBD5E1" metalness={0.55} roughness={0.32} flatShading />
+      </mesh>
+      {/* Dark corner bumpers & handle */}
+      <mesh position={[0, 0.39, 0]}>
+        <boxGeometry args={[0.14, 0.045, 0.04]} />
+        <meshStandardMaterial color="#1E242D" flatShading />
+      </mesh>
+      <mesh position={[-0.14, 0.375, 0]}>
+        <boxGeometry args={[0.045, 0.025, 0.12]} />
+        <meshStandardMaterial color="#334155" flatShading />
+      </mesh>
+      <mesh position={[0.14, 0.375, 0]}>
+        <boxGeometry args={[0.045, 0.025, 0.12]} />
+        <meshStandardMaterial color="#334155" flatShading />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Casual Floor Stack of Hardcover Books & Scattered Papers (Screenshot_11!).
+ */
+export function FloorBookPile({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0.032, 0]} castShadow>
+        <boxGeometry args={[0.32, 0.06, 0.24]} />
+        <meshStandardMaterial color="#3A5F4C" roughness={0.78} flatShading />
+      </mesh>
+      <mesh position={[0.02, 0.088, -0.01]} rotation={[0, 0.24, 0]} castShadow>
+        <boxGeometry args={[0.29, 0.052, 0.22]} />
+        <meshStandardMaterial color="#2D3440" roughness={0.78} flatShading />
+      </mesh>
+      <mesh position={[-0.01, 0.138, 0.01]} rotation={[0, -0.18, 0]} castShadow>
+        <boxGeometry args={[0.26, 0.048, 0.2]} />
+        <meshStandardMaterial color="#B85A4B" roughness={0.78} flatShading />
+      </mesh>
+      {/* Loose printed page nearby */}
+      <mesh position={[0.32, 0.008, 0.14]} rotation={[0, 0.45, 0]}>
+        <boxGeometry args={[0.2, 0.006, 0.26]} />
+        <meshStandardMaterial color="#F8FAFC" />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Standalone Illuminated Snack Vending Machine (for Floor 2 Break Hub & Lounge!).
+ */
+export function SnackVendingMachine({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 1.05, 0]} castShadow>
+        <boxGeometry args={[1.08, 2.1, 0.84]} />
+        <meshStandardMaterial color="#2D3440" roughness={0.5} flatShading />
+      </mesh>
+      <mesh position={[-0.08, 1.26, 0.43]}>
+        <planeGeometry args={[0.74, 1.12]} />
+        <meshStandardMaterial color="#1E293B" emissive="#FEF3C7" emissiveIntensity={0.24} />
+      </mesh>
+      {[0.88, 1.14, 1.4, 1.66].map((sy, r) =>
+        [-0.28, -0.08, 0.12].map((sx, c) => (
+          <mesh key={`${r}-${c}`} position={[sx, sy, 0.438]}>
+            <boxGeometry args={[0.14, 0.14, 0.02]} />
+            <meshStandardMaterial
+              color={['#F59E0B', '#EF4444', '#38BDF8', '#22C55E', '#A855F7'][(r * 3 + c) % 5]}
+              flatShading
+            />
+          </mesh>
+        )),
+      )}
+      <mesh position={[-0.08, 0.36, 0.43]}>
+        <boxGeometry args={[0.72, 0.26, 0.04]} />
+        <meshStandardMaterial color="#0F172A" />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Warm Standing Lounge Floor Lamp!
+ */
+export function StandingFloorLamp({
+  position,
+  poleColor = '#8A5A2B',
+}: {
+  position: [number, number, number];
+  poleColor?: string;
+}) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.03, 0]}>
+        <cylinderGeometry args={[0.18, 0.22, 0.06, 7]} />
+        <meshStandardMaterial color={poleColor} metalness={0.5} roughness={0.35} flatShading />
+      </mesh>
+      <mesh position={[0, 0.92, 0]}>
+        <cylinderGeometry args={[0.026, 0.038, 1.76, 6]} />
+        <meshStandardMaterial color={poleColor} metalness={0.5} roughness={0.3} flatShading />
+      </mesh>
+      <mesh position={[0, 1.85, 0]} castShadow>
+        <cylinderGeometry args={[0.22, 0.34, 0.36, 8]} />
+        <meshStandardMaterial
+          color="#FEF3C7"
+          emissive="#FDE68A"
+          emissiveIntensity={0.85}
+          flatShading
+        />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Buffet / Refreshment Credenza stocked with coffee carafe, cups, donuts & binders!
+ */
+export function RefreshmentCredenza({
+  position,
+  rotationY = 0,
+  woodColor = '#8E6A49',
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  woodColor?: string;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0.44, 0]} castShadow receiveShadow>
+        <boxGeometry args={[2.1, 0.88, 0.58]} />
+        <meshStandardMaterial color={woodColor} roughness={0.68} flatShading />
+      </mesh>
+      <mesh position={[0, 0.905, 0]} castShadow>
+        <boxGeometry args={[2.18, 0.055, 0.64]} />
+        <meshStandardMaterial color="#EFECE6" roughness={0.5} flatShading />
+      </mesh>
+      {/* Stainless coffee carafe */}
+      <mesh position={[-0.68, 1.08, -0.05]} castShadow>
+        <cylinderGeometry args={[0.08, 0.11, 0.32, 7]} />
+        <meshStandardMaterial color="#CBD5E1" metalness={0.72} roughness={0.25} flatShading />
+      </mesh>
+      {/* Cups & pastry box */}
+      <TakeawayCoffeeCup position={[-0.36, 0.935, 0.08]} cupColor="#B84A39" />
+      <TakeawayCoffeeCup position={[-0.2, 0.935, -0.06]} cupColor="#2F6B6F" />
+      <mesh position={[0.25, 0.97, 0]} rotation={[0, 0.1, 0]} castShadow>
+        <boxGeometry args={[0.42, 0.075, 0.32]} />
+        <meshStandardMaterial color="#F1D5D5" roughness={0.8} flatShading />
+      </mesh>
+      {/* Stacked meeting binders on right */}
+      <mesh position={[0.78, 0.96, 0]} rotation={[0, -0.14, 0]}>
+        <boxGeometry args={[0.3, 0.055, 0.24]} />
+        <meshStandardMaterial color="#3B6E8C" roughness={0.72} flatShading />
+      </mesh>
+      <mesh position={[0.76, 1.01, 0.02]} rotation={[0, 0.1, 0]}>
+        <boxGeometry args={[0.28, 0.048, 0.22]} />
+        <meshStandardMaterial color="#C88A3B" roughness={0.72} flatShading />
+      </mesh>
+    </group>
+  );
+}
