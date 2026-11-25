@@ -1,0 +1,287 @@
+import { useMemo } from 'react';
+import type { FloorNumber } from '../../agents/types';
+import {
+  BUILDING_CONFIG,
+  getFloorStructure,
+  type DoorFramePlacement,
+  type WallSegment,
+} from '../blueprint';
+import { getHqMaterials } from '../materials/hqMaterials';
+
+interface WallSystemProps {
+  floor: FloorNumber;
+  /** Slight height reduction when viewing a single floor cutaway makes interiors even easier to inspect. */
+  isCutawayTop: boolean;
+}
+
+const FULL_H = BUILDING_CONFIG.wallHeight; // 4.22m
+const WALL_T = BUILDING_CONFIG.wallThickness; // 0.24m
+const DOOR_H = 2.65;
+
+function StructuralWallSegment({
+  wall,
+  isExecutive,
+  isCutawayTop,
+}: {
+  wall: WallSegment;
+  isExecutive: boolean;
+  isCutawayTop: boolean;
+}) {
+  const mats = getHqMaterials();
+  const length = wall.end - wall.start;
+  const mid = (wall.start + wall.end) / 2;
+  const isHoriz = wall.orientation === 'horizontal';
+  const pos: [number, number, number] = isHoriz ? [mid, 0, wall.line] : [wall.line, 0, mid];
+  const rotY = isHoriz ? 0 : Math.PI / 2;
+
+  const h = isCutawayTop && wall.kind !== 'terrace-railing' ? 3.45 : FULL_H;
+  const mullionMat = isExecutive ? mats.walls.mullionBronze : mats.walls.mullionDark;
+
+  if (wall.kind === 'terrace-railing') {
+    const railH = 1.15;
+    const postCount = Math.max(2, Math.round(length / 2.8) + 1);
+    return (
+      <group position={pos} rotation={[0, rotY, 0]}>
+        {/* Glass safety panel */}
+        <mesh position={[0, railH / 2 + 0.06, 0]} material={mats.walls.glassRailing}>
+          <boxGeometry args={[length, railH - 0.12, 0.06]} />
+        </mesh>
+        {/* Top wooden/bronze handrail */}
+        <mesh position={[0, railH + 0.04, 0]} material={mats.walls.woodBaseboard} castShadow>
+          <boxGeometry args={[length + 0.06, 0.07, 0.12]} />
+        </mesh>
+        {/* Base curb */}
+        <mesh position={[0, 0.06, 0]} material={mats.structure.slabEdge}>
+          <boxGeometry args={[length, 0.12, 0.16]} />
+        </mesh>
+        {/* Vertical stanchions */}
+        {Array.from({ length: postCount }).map((_, idx) => {
+          const x = -length / 2 + (length * idx) / (postCount - 1);
+          return (
+            <mesh key={idx} position={[x, railH / 2 + 0.04, 0]} material={mullionMat}>
+              <boxGeometry args={[0.07, railH, 0.09]} />
+            </mesh>
+          );
+        })}
+      </group>
+    );
+  }
+
+  if (wall.kind === 'exterior-window') {
+    const sillH = 0.62;
+    const headH = 0.42;
+    const glassH = Math.max(1.2, h - sillH - headH);
+    const mullionCount = Math.max(2, Math.floor(length / 2.6) + 1);
+
+    return (
+      <group position={pos} rotation={[0, rotY, 0]}>
+        {/* Lower architectural spandrel wall */}
+        <mesh position={[0, sillH / 2, 0]} material={mats.walls.exteriorFacade} castShadow receiveShadow>
+          <boxGeometry args={[length, sillH, WALL_T]} />
+        </mesh>
+        {/* Interior wood baseboard */}
+        <mesh position={[0, 0.09, 0]} material={mats.walls.woodBaseboard}>
+          <boxGeometry args={[length, 0.18, WALL_T + 0.03]} />
+        </mesh>
+        {/* Upper header fascia */}
+        <mesh position={[0, h - headH / 2, 0]} material={mats.walls.exteriorFacade} castShadow>
+          <boxGeometry args={[length, headH, WALL_T]} />
+        </mesh>
+        {/* Horizontal sill & lintel frames */}
+        <mesh position={[0, sillH + 0.03, 0]} material={mullionMat}>
+          <boxGeometry args={[length, 0.07, WALL_T + 0.04]} />
+        </mesh>
+        <mesh position={[0, h - headH - 0.03, 0]} material={mullionMat}>
+          <boxGeometry args={[length, 0.07, WALL_T + 0.04]} />
+        </mesh>
+        {/* Panoramic daylight glass pane */}
+        <mesh position={[0, sillH + glassH / 2, 0]} material={mats.walls.glassExterior}>
+          <boxGeometry args={[Math.max(0.1, length - 0.08), glassH, 0.05]} />
+        </mesh>
+        {/* Vertical architectural window mullions */}
+        {Array.from({ length: mullionCount }).map((_, idx) => {
+          const x = -length / 2 + (length * idx) / (mullionCount - 1);
+          return (
+            <mesh key={idx} position={[x, sillH + glassH / 2, 0]} material={mullionMat}>
+              <boxGeometry args={[0.08, glassH, WALL_T * 0.72]} />
+            </mesh>
+          );
+        })}
+      </group>
+    );
+  }
+
+  if (wall.kind === 'glass-partition') {
+    const lowerWoodH = 0.92;
+    const topRailH = 0.14;
+    const glassH = Math.max(1.0, h - lowerWoodH - topRailH);
+    const frameCount = Math.max(2, Math.floor(length / 2.2) + 1);
+
+    return (
+      <group position={pos} rotation={[0, rotY, 0]}>
+        {/* Cozy wood lower partition panel inspired by reference images */}
+        <mesh
+          position={[0, lowerWoodH / 2, 0]}
+          material={mats.walls.woodPartitionLower}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[length, lowerWoodH, WALL_T * 0.72]} />
+        </mesh>
+        {/* Horizontal dark frame rail above wood panel */}
+        <mesh position={[0, lowerWoodH + 0.03, 0]} material={mullionMat}>
+          <boxGeometry args={[length, 0.06, WALL_T * 0.85]} />
+        </mesh>
+        {/* Clear glass upper partition */}
+        <mesh position={[0, lowerWoodH + glassH / 2, 0]} material={mats.walls.glassInterior}>
+          <boxGeometry args={[Math.max(0.1, length - 0.06), glassH, 0.04]} />
+        </mesh>
+        {/* Top dark frame beam */}
+        <mesh position={[0, h - topRailH / 2, 0]} material={mullionMat}>
+          <boxGeometry args={[length, topRailH, WALL_T * 0.85]} />
+        </mesh>
+        {/* Vertical partition mullions */}
+        {Array.from({ length: frameCount }).map((_, idx) => {
+          const x = -length / 2 + (length * idx) / (frameCount - 1);
+          return (
+            <mesh key={idx} position={[x, h / 2, 0]} material={mullionMat}>
+              <boxGeometry args={[0.07, h, WALL_T * 0.84]} />
+            </mesh>
+          );
+        })}
+      </group>
+    );
+  }
+
+  // Solid interior or exterior wall with warm wood baseboard
+  const wallMat =
+    wall.kind === 'exterior-solid'
+      ? mats.walls.exteriorFacade
+      : isExecutive
+        ? mats.walls.plasterWarm
+        : mats.walls.plaster;
+
+  return (
+    <group position={pos} rotation={[0, rotY, 0]}>
+      <mesh position={[0, h / 2, 0]} material={wallMat} castShadow receiveShadow>
+        <boxGeometry args={[length, h, WALL_T]} />
+      </mesh>
+      <mesh position={[0, 0.09, 0]} material={mats.walls.woodBaseboard}>
+        <boxGeometry args={[length, 0.18, WALL_T + 0.03]} />
+      </mesh>
+    </group>
+  );
+}
+
+function DoorwayFrame({
+  door,
+  isExecutive,
+  isCutawayTop,
+}: {
+  door: DoorFramePlacement;
+  isExecutive: boolean;
+  isCutawayTop: boolean;
+}) {
+  const mats = getHqMaterials();
+  const isHoriz = door.orientation === 'horizontal';
+  const pos: [number, number, number] = isHoriz
+    ? [door.center, 0, door.line]
+    : [door.line, 0, door.center];
+  const rotY = isHoriz ? 0 : Math.PI / 2;
+
+  const h = isCutawayTop ? 3.45 : FULL_H;
+  const transomH = Math.max(0.3, h - DOOR_H);
+  const frameMat = isExecutive ? mats.walls.mullionBronze : mats.walls.mullionDark;
+  const isGlassDoor = door.kind === 'glass-double' || door.isExterior;
+
+  return (
+    <group position={pos} rotation={[0, rotY, 0]}>
+      {/* Left & Right Door Jambs */}
+      <mesh position={[-door.width / 2 + 0.05, DOOR_H / 2, 0]} material={frameMat} castShadow>
+        <boxGeometry args={[0.1, DOOR_H, WALL_T + 0.04]} />
+      </mesh>
+      <mesh position={[door.width / 2 - 0.05, DOOR_H / 2, 0]} material={frameMat} castShadow>
+        <boxGeometry args={[0.1, DOOR_H, WALL_T + 0.04]} />
+      </mesh>
+      {/* Door Header Beam */}
+      <mesh position={[0, DOOR_H + 0.05, 0]} material={frameMat} castShadow>
+        <boxGeometry args={[door.width, 0.1, WALL_T + 0.05]} />
+      </mesh>
+      {/* Transom above door */}
+      <mesh
+        position={[0, DOOR_H + 0.1 + transomH / 2, 0]}
+        material={isGlassDoor ? mats.walls.glassExterior : mats.walls.plaster}
+      >
+        <boxGeometry args={[door.width, Math.max(0.1, transomH - 0.1), isGlassDoor ? 0.06 : WALL_T]} />
+      </mesh>
+      {/* Subtle threshold strip on floor */}
+      <mesh position={[0, 0.015, 0]} material={mats.structure.slabEdge}>
+        <boxGeometry args={[door.width - 0.16, 0.03, WALL_T + 0.08]} />
+      </mesh>
+
+      {/* Inviting propped-open glass double door leaves for exterior/department glass doors */}
+      {isGlassDoor && (
+        <>
+          <group position={[-door.width / 2 + 0.1, 0, 0]} rotation={[0, -0.78, 0]}>
+            <mesh position={[0.42, DOOR_H / 2 - 0.05, 0]} material={mats.walls.glassInterior}>
+              <boxGeometry args={[0.8, DOOR_H - 0.15, 0.04]} />
+            </mesh>
+            <mesh position={[0.78, 1.05, 0.04]} material={mats.structure.elevatorMetal}>
+              <boxGeometry args={[0.04, 0.42, 0.05]} />
+            </mesh>
+          </group>
+          <group position={[door.width / 2 - 0.1, 0, 0]} rotation={[0, 0.78, 0]}>
+            <mesh position={[-0.42, DOOR_H / 2 - 0.05, 0]} material={mats.walls.glassInterior}>
+              <boxGeometry args={[0.8, DOOR_H - 0.15, 0.04]} />
+            </mesh>
+            <mesh position={[-0.78, 1.05, 0.04]} material={mats.structure.elevatorMetal}>
+              <boxGeometry args={[0.04, 0.42, 0.05]} />
+            </mesh>
+          </group>
+        </>
+      )}
+
+      {/* Single wood door leaf gently ajar for restrooms/storage/small meeting rooms */}
+      {!isGlassDoor && door.kind === 'single' && (
+        <group position={[-door.width / 2 + 0.1, 0, 0]} rotation={[0, -0.65, 0]}>
+          <mesh position={[0.48, DOOR_H / 2 - 0.06, 0]} material={mats.walls.doorWood} castShadow>
+            <boxGeometry args={[0.92, DOOR_H - 0.12, 0.06]} />
+          </mesh>
+          <mesh position={[0.84, 1.05, 0.05]} material={mats.structure.elevatorMetal}>
+            <sphereGeometry args={[0.04, 8, 8]} />
+          </mesh>
+        </group>
+      )}
+    </group>
+  );
+}
+
+/**
+ * Renders all deduplicated walls, sunlit windows, glass department partitions,
+ * Sky Terrace railings, and door frames for a given floor.
+ */
+export function WallSystem({ floor, isCutawayTop }: WallSystemProps) {
+  const { walls, doors } = useMemo(() => getFloorStructure(floor), [floor]);
+  const isExecutive = floor === 2;
+
+  return (
+    <group>
+      {walls.map((wall) => (
+        <StructuralWallSegment
+          key={wall.id}
+          wall={wall}
+          isExecutive={isExecutive}
+          isCutawayTop={isCutawayTop}
+        />
+      ))}
+      {doors.map((door) => (
+        <DoorwayFrame
+          key={door.id}
+          door={door}
+          isExecutive={isExecutive}
+          isCutawayTop={isCutawayTop}
+        />
+      ))}
+    </group>
+  );
+}

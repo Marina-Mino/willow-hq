@@ -10,6 +10,7 @@ import type {
   Task,
   Workstation,
 } from '../agents/types';
+import { getFloorY } from '../office/blueprint';
 import type { OfficeDataSource } from '../services/dataSource';
 import { SimulatedOfficeDataSource } from '../services/simulatedDataSource';
 
@@ -38,6 +39,14 @@ interface OfficeState {
   interactionMode: InteractionMode;
   activeFloorView: FloorViewMode;
   playerFloor: FloorNumber;
+  showRoomLabels: boolean;
+
+  // Interactive 3-storey glass elevator state
+  elevatorFloor: FloorNumber;
+  elevatorTargetFloor: FloorNumber;
+  elevatorCurrentY: number;
+  isPlayerNearElevator: boolean;
+
   selectedTarget: SelectedTarget;
   nearbyInteractable: NearbyInteractable | null;
   showActivityPanel: boolean;
@@ -46,6 +55,11 @@ interface OfficeState {
   setInteractionMode: (mode: InteractionMode) => void;
   setActiveFloorView: (floor: FloorViewMode) => void;
   setPlayerFloor: (floor: FloorNumber) => void;
+  toggleRoomLabels: () => void;
+  callElevator: (floor: FloorNumber) => void;
+  setElevatorCurrentY: (y: number) => void;
+  setElevatorArrived: (floor: FloorNumber) => void;
+  setPlayerNearElevator: (near: boolean) => void;
   selectAgent: (agentId: string) => void;
   selectWorkstation: (workstationId: string) => void;
   selectRoom: (roomId: string) => void;
@@ -70,6 +84,13 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   interactionMode: 'management',
   activeFloorView: 'all',
   playerFloor: 0,
+  showRoomLabels: true,
+
+  elevatorFloor: 0,
+  elevatorTargetFloor: 0,
+  elevatorCurrentY: getFloorY(0),
+  isPlayerNearElevator: false,
+
   selectedTarget: null,
   nearbyInteractable: null,
   showActivityPanel: true,
@@ -99,6 +120,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     set((state) => ({
       interactionMode: mode,
       nearbyInteractable: null,
+      isPlayerNearElevator: false,
       activeFloorView: mode === 'exploration' ? state.playerFloor : state.activeFloorView,
     })),
 
@@ -109,6 +131,28 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       playerFloor: floor,
       activeFloorView: state.interactionMode === 'exploration' ? floor : state.activeFloorView,
     })),
+
+  toggleRoomLabels: () => set((state) => ({ showRoomLabels: !state.showRoomLabels })),
+
+  callElevator: (floor) => set({ elevatorTargetFloor: floor }),
+
+  setElevatorCurrentY: (y) => {
+    if (Math.abs(get().elevatorCurrentY - y) > 0.005) {
+      set({ elevatorCurrentY: y });
+    }
+  },
+
+  setElevatorArrived: (floor) => {
+    if (get().elevatorFloor !== floor) {
+      set({ elevatorFloor: floor });
+    }
+  },
+
+  setPlayerNearElevator: (near) => {
+    if (get().isPlayerNearElevator !== near) {
+      set({ isPlayerNearElevator: near });
+    }
+  },
 
   selectAgent: (agentId) => set({ selectedTarget: { type: 'agent', id: agentId } }),
 

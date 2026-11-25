@@ -1,12 +1,14 @@
 import {
   Activity,
+  ArrowUpDown,
   Building2,
   Compass,
   Eye,
   FlaskConical,
   Layers,
+  Tag,
 } from 'lucide-react';
-import type { FloorViewMode } from '../agents/types';
+import type { FloorNumber, FloorViewMode } from '../agents/types';
 import { useOfficeStore } from '../hooks/useOfficeStore';
 
 const FLOOR_BUTTONS: Array<{ value: FloorViewMode; label: string }> = [
@@ -22,6 +24,10 @@ export function TopBar() {
   const activeFloorView = useOfficeStore((s) => s.activeFloorView);
   const setActiveFloorView = useOfficeStore((s) => s.setActiveFloorView);
   const setPlayerFloor = useOfficeStore((s) => s.setPlayerFloor);
+  const showRoomLabels = useOfficeStore((s) => s.showRoomLabels);
+  const toggleRoomLabels = useOfficeStore((s) => s.toggleRoomLabels);
+  const elevatorTargetFloor = useOfficeStore((s) => s.elevatorTargetFloor);
+  const callElevator = useOfficeStore((s) => s.callElevator);
   const showActivityPanel = useOfficeStore((s) => s.showActivityPanel);
   const toggleActivityPanel = useOfficeStore((s) => s.toggleActivityPanel);
   const isSimulated = useOfficeStore((s) => s.isSimulated);
@@ -31,6 +37,11 @@ export function TopBar() {
     if (interactionMode === 'exploration' && value !== 'all') {
       setPlayerFloor(value);
     }
+  };
+
+  const cycleElevator = () => {
+    const next = ((elevatorTargetFloor + 1) % 3) as FloorNumber;
+    callElevator(next);
   };
 
   return (
@@ -53,7 +64,7 @@ export function TopBar() {
             )}
           </div>
           <p className="text-[11px] text-slate-400">
-            Stage 1 Blueprint · 3 Storeys · 44m × 30m
+            Stage 2 Structure · 3 Storeys · 44m × 30m
           </p>
         </div>
       </div>
@@ -85,7 +96,7 @@ export function TopBar() {
         })}
       </div>
 
-      {/* Mode Switcher + Activity toggle */}
+      {/* Mode Switcher + Labels / Elevator / Activity controls */}
       <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-slate-700/70 bg-slate-900/88 p-1.5 shadow-lg backdrop-blur-md">
         <button
           type="button"
@@ -111,13 +122,40 @@ export function TopBar() {
           <Compass className="h-3.5 w-3.5" />
           Explore
         </button>
+
+        <div className="mx-0.5 h-5 w-px bg-slate-700/70" />
+
+        <button
+          type="button"
+          onClick={cycleElevator}
+          title="Send glass elevator to next floor"
+          className="flex cursor-pointer items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+        >
+          <ArrowUpDown className="h-3.5 w-3.5 text-sky-400" />
+          <span>Lift F{elevatorTargetFloor + 1}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleRoomLabels}
+          title="Toggle room labels"
+          className={`flex cursor-pointer items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-medium transition ${
+            showRoomLabels
+              ? 'bg-slate-800 text-amber-300'
+              : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+          }`}
+        >
+          <Tag className="h-3.5 w-3.5" />
+        </button>
+
         <button
           type="button"
           onClick={toggleActivityPanel}
-          className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
+          title="Toggle activity feed"
+          className={`flex cursor-pointer items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-medium transition ${
             showActivityPanel
               ? 'bg-slate-800 text-sky-300'
-              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+              : 'text-slate-400 hover:bg-slate-800 hover:text-white'
           }`}
         >
           <Activity className="h-3.5 w-3.5" />

@@ -6,22 +6,19 @@ import type { FloorViewMode } from '../../agents/types';
 import { useOfficeStore } from '../../hooks/useOfficeStore';
 import { getFloorY } from '../blueprint';
 import { PlayerAvatar } from '../characters/PlayerAvatar';
-import { BlueprintMassingView } from '../structure/BlueprintMassingView';
+import { BuildingStructure } from '../structure/BuildingStructure';
 
-/**
- * Management camera rig that smoothly repositions elevation when switching floors.
- */
 function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMode }) {
   const { camera } = useThree();
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
 
   useEffect(() => {
     const targetY =
-      activeFloorView === 'all' ? 3.5 : getFloorY(activeFloorView) + 0.6;
+      activeFloorView === 'all' ? 4.5 : getFloorY(activeFloorView) + 0.8;
     const camPos: [number, number, number] =
       activeFloorView === 'all'
         ? [44, 34, 46]
-        : [30, targetY + 28, 34];
+        : [28, targetY + 28, 34];
 
     camera.position.set(...camPos);
     if (controlsRef.current) {
@@ -36,11 +33,11 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
     <OrbitControls
       ref={controlsRef}
       makeDefault
-      target={[2, 3.5, 1]}
+      target={[3, 4.5, 2]}
       enableDamping
       dampingFactor={0.08}
       minDistance={10}
-      maxDistance={85}
+      maxDistance={90}
       maxPolarAngle={Math.PI / 2.08}
       minPolarAngle={0.18}
     />
@@ -49,8 +46,6 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
 
 /**
  * Main 3D Willow Headquarters scene canvas.
- * Currently renders Stage 1 Architectural Massing Layout; Stages 2-5 plug full
- * structure, room interiors, upgraded characters, and office life simulation here.
  */
 export function OfficeScene() {
   const rooms = useOfficeStore((s) => s.rooms);
@@ -58,6 +53,7 @@ export function OfficeScene() {
   const agents = useOfficeStore((s) => s.agents);
   const interactionMode = useOfficeStore((s) => s.interactionMode);
   const activeFloorView = useOfficeStore((s) => s.activeFloorView);
+  const showRoomLabels = useOfficeStore((s) => s.showRoomLabels);
   const selectedTarget = useOfficeStore((s) => s.selectedTarget);
   const selectRoom = useOfficeStore((s) => s.selectRoom);
   const selectWorkstation = useOfficeStore((s) => s.selectWorkstation);
@@ -66,14 +62,15 @@ export function OfficeScene() {
   return (
     <Canvas
       shadows
-      camera={{ position: [44, 34, 46], fov: 42, near: 0.2, far: 250 }}
+      camera={{ position: [44, 34, 46], fov: 42, near: 0.2, far: 260 }}
       onPointerMissed={() => clearSelection()}
       className="h-full w-full"
     >
-      <BlueprintMassingView
+      <BuildingStructure
         rooms={rooms}
         workstations={workstations}
         activeFloorView={activeFloorView}
+        showRoomLabels={showRoomLabels}
         selectedRoomId={selectedTarget?.type === 'room' ? selectedTarget.id : null}
         selectedWorkstationId={
           selectedTarget?.type === 'workstation' ? selectedTarget.id : null
