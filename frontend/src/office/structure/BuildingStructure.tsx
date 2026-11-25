@@ -9,6 +9,11 @@ import {
 } from '../blueprint';
 import { getHqMaterials } from '../materials/hqMaterials';
 import { getBadgeTexture } from '../materials/labelTextures';
+import { GardenArea } from '../floors/GardenArea';
+import { GroundFloorInterior } from '../floors/GroundFloorInterior';
+import { SecondFloorInterior } from '../floors/SecondFloorInterior';
+import { ThirdFloorInterior } from '../floors/ThirdFloorInterior';
+import { DetailedWorkstation } from '../furniture/FurnitureKit';
 import { GlassElevator } from './GlassElevator';
 import { LabelSprite } from './LabelSprite';
 import { SwitchbackStaircase } from './SwitchbackStaircase';
@@ -137,39 +142,6 @@ function CeilingLightFixtures() {
           <boxGeometry args={[2.2, 0.06, 0.9]} />
         </mesh>
       ))}
-    </group>
-  );
-}
-
-/**
- * Stage 2 Workstation location marker (full detailed desks/props arrive in Stage 3).
- */
-function StarterDeskFootprint({
-  workstation,
-  isSelected,
-  onSelect,
-}: {
-  workstation: Workstation;
-  isSelected: boolean;
-  onSelect: (id: string) => void;
-}) {
-  const occupied = workstation.assignedAgentId !== null;
-  return (
-    <group
-      position={[workstation.position[0], 0, workstation.position[2]]}
-      rotation={[0, workstation.rotationY, 0]}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect(workstation.id);
-      }}
-    >
-      <mesh position={[0, 0.39, 0]} castShadow receiveShadow>
-        <boxGeometry args={[2.0, 0.76, 0.95]} />
-        <meshStandardMaterial
-          color={isSelected ? '#38BDF8' : occupied ? '#F59E0B' : '#E2E8F0'}
-          roughness={0.65}
-        />
-      </mesh>
     </group>
   );
 }
@@ -364,12 +336,17 @@ export function BuildingStructure({
             {/* Deduplicated Walls, Sunlit Windows, Glass Partitions & Doors */}
             <WallSystem floor={floor} isCutawayTop={isCutawayTop} />
 
+            {/* Room Furniture & Interior Decorations */}
+            {floor === 0 && <GroundFloorInterior />}
+            {floor === 1 && <SecondFloorInterior />}
+            {floor === 2 && <ThirdFloorInterior />}
+
             {/* Ceiling light fixtures on floors underneath another visible floor */}
             {floor < maxVisibleFloor && <CeilingLightFixtures />}
 
-            {/* Starter workstation footprints (upgraded to rich detailed furniture in Stage 3) */}
+            {/* Detailed Interactive Workstations */}
             {floorWorkstations.map((ws) => (
-              <StarterDeskFootprint
+              <DetailedWorkstation
                 key={ws.id}
                 workstation={ws}
                 isSelected={selectedWorkstationId === ws.id}
@@ -379,6 +356,9 @@ export function BuildingStructure({
           </group>
         );
       })}
+
+      {/* Landscaped Outdoor Willow Garden, Patio & Perimeter Trees */}
+      <GardenArea />
 
       {/* Walkable 18-step Switchback Staircases connecting F1->F2 and F2->F3 */}
       <group visible={maxVisibleFloor >= 0}>

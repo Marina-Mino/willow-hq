@@ -175,8 +175,8 @@ export const WILLOW_WORKSTATIONS: Workstation[] = [
     roomId: 'f2-operations',
     departmentId: 'operations',
     assignedAgentId: null,
-    position: [5.5, Y1, 8.8],
-    rotationY: Math.PI,
+    position: [5.4, Y1, 8.6],
+    rotationY: Math.PI / 2,
     kind: 'operations',
   },
   {
@@ -186,8 +186,8 @@ export const WILLOW_WORKSTATIONS: Workstation[] = [
     roomId: 'f2-operations',
     departmentId: 'operations',
     assignedAgentId: null,
-    position: [2.6, Y1, 12.0],
-    rotationY: Math.PI,
+    position: [8.4, Y1, 6.4],
+    rotationY: Math.PI / 2,
     kind: 'operations',
   },
   {
@@ -197,8 +197,8 @@ export const WILLOW_WORKSTATIONS: Workstation[] = [
     roomId: 'f2-operations',
     departmentId: 'operations',
     assignedAgentId: null,
-    position: [8.4, Y1, 12.0],
-    rotationY: Math.PI,
+    position: [8.4, Y1, 11.4],
+    rotationY: Math.PI / 2,
     kind: 'operations',
   },
 

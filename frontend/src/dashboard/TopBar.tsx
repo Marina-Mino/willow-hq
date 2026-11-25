@@ -64,7 +64,7 @@ export function TopBar() {
             )}
           </div>
           <p className="text-[11px] text-slate-400">
-            Stage 2 Structure · 3 Storeys · 44m × 30m
+            Stage 3 Interiors · 3 Storeys · 7 Depts · Garden
           </p>
         </div>
       </div>
