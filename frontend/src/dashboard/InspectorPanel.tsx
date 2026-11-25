@@ -51,6 +51,9 @@ export function InspectorPanel() {
   const selectRoom = useOfficeStore((s) => s.selectRoom);
   const animationOverrides = useOfficeStore((s) => s.animationOverrides);
   const setAgentPreviewAnimation = useOfficeStore((s) => s.setAgentPreviewAnimation);
+  const setActiveFloorView = useOfficeStore((s) => s.setActiveFloorView);
+  const setInteractionMode = useOfficeStore((s) => s.setInteractionMode);
+  const focusCameraOn = useOfficeStore((s) => s.focusCameraOn);
 
   if (!selectedTarget) return null;
 
@@ -244,6 +247,22 @@ export function InspectorPanel() {
           </div>
 
           <p className="leading-relaxed text-slate-300">{agent.description}</p>
+
+          <button
+            type="button"
+            onClick={() => {
+              setInteractionMode('management');
+              const floor = workstation ? workstation.floor : 0;
+              setActiveFloorView(floor);
+              const baseX = workstation ? workstation.position[0] : 15.2;
+              const baseY = floor * 4.5;
+              const baseZ = workstation ? workstation.position[2] : 9.6;
+              focusCameraOn([baseX + 1.5, baseY + 2.35, baseZ + 2.6], [baseX, baseY + 1.25, baseZ]);
+            }}
+            className="w-full cursor-pointer rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 text-center font-semibold text-sky-300 transition hover:bg-sky-500/25"
+          >
+            Focus Camera Close-Up
+          </button>
 
           {/* Interactive Animation & Emote Preview (Lively Agent Package) */}
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">

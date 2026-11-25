@@ -1,167 +1,266 @@
 import * as THREE from 'three';
-import type { CharacterEmote, CharacterExpression } from './characterTypes';
+import type { CharacterEmote, CharacterExpression, FacialHair } from './characterTypes';
 
-const faceCache = new Map<CharacterExpression, THREE.CanvasTexture>();
+const faceCache = new Map<string, THREE.CanvasTexture>();
 const emoteCache = new Map<CharacterEmote, THREE.CanvasTexture>();
 
+export interface FaceTextureSpec {
+  expression: CharacterExpression;
+  eyeColor: string;
+  browColor: string;
+  facialHair: FacialHair;
+}
+
 /**
- * Generates crisp, charming stylized low-poly facial expression textures (transparent alpha
- * overlay mounted cleanly on the character's head front).
+ * Generates crisp 512x512 semi-realistic stylized face textures with almond eyes,
+ * sclera, colored irises, pupils, upper lash lines, eyelid creases, contoured cheeks,
+ * optional facial hair, and expressive lips/mouths.
  */
-export function getFaceTexture(expression: CharacterExpression): THREE.CanvasTexture {
-  const cached = faceCache.get(expression);
+export function getFaceTexture(spec: FaceTextureSpec): THREE.CanvasTexture {
+  const key = `${spec.expression}:${spec.eyeColor}:${spec.browColor}:${spec.facialHair}`;
+  const cached = faceCache.get(key);
   if (cached) return cached;
 
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    ctx.clearRect(0, 0, 256, 256);
+    ctx.clearRect(0, 0, 512, 512);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const leftX = 88;
-    const rightX = 168;
-    const eyeY = 114;
+    const leftX = 162;
+    const rightX = 350;
+    const eyeY = 238;
 
-    // Soft rosy cheeks for cozy game charm
-    if (expression !== 'offline' && expression !== 'frustrated') {
-      ctx.fillStyle = 'rgba(244, 114, 140, 0.28)';
-      ctx.beginPath();
-      ctx.ellipse(64, 146, 18, 10, 0, 0, Math.PI * 2);
-      ctx.ellipse(192, 146, 18, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // Subtle semi-realistic cheekbone & warm skin contour shading
+    const cheekGradL = ctx.createRadialGradient(120, 304, 8, 120, 304, 52);
+    cheekGradL.addColorStop(0, 'rgba(218, 114, 108, 0.24)');
+    cheekGradL.addColorStop(1, 'rgba(218, 114, 108, 0)');
+    ctx.fillStyle = cheekGradL;
+    ctx.beginPath();
+    ctx.arc(120, 304, 52, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Eyes & eyebrows per expression
-    ctx.fillStyle = '#1E293B';
-    ctx.strokeStyle = '#1E293B';
+    const cheekGradR = ctx.createRadialGradient(392, 304, 8, 392, 304, 52);
+    cheekGradR.addColorStop(0, 'rgba(218, 114, 108, 0.24)');
+    cheekGradR.addColorStop(1, 'rgba(218, 114, 108, 0)');
+    ctx.fillStyle = cheekGradR;
+    ctx.beginPath();
+    ctx.arc(392, 304, 52, 0, Math.PI * 2);
+    ctx.fill();
 
-    if (expression === 'laughing' || expression === 'celebrating') {
-      // Joyful upturned crescent eyes
-      ctx.lineWidth = 9;
-      ctx.beginPath();
-      ctx.arc(leftX, eyeY + 4, 14, Math.PI * 1.12, Math.PI * 1.88);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(rightX, eyeY + 4, 14, Math.PI * 1.12, Math.PI * 1.88);
-      ctx.stroke();
-    } else if (expression === 'tired' || expression === 'offline') {
-      // Half-closed or closed relaxed lines
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.moveTo(leftX - 13, eyeY + 4);
-      ctx.lineTo(leftX + 13, eyeY + 4);
-      ctx.moveTo(rightX - 13, eyeY + 4);
-      ctx.lineTo(rightX + 13, eyeY + 4);
-      ctx.stroke();
-    } else {
-      // Friendly glossy dark dot eyes
-      ctx.beginPath();
-      ctx.arc(leftX, eyeY, 13, 0, Math.PI * 2);
-      ctx.arc(rightX, eyeY, 13, 0, Math.PI * 2);
-      ctx.fill();
+    // Soft under-nose shadow
+    ctx.fillStyle = 'rgba(110, 68, 46, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(256, 310, 20, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-      // Cute bright eye specular highlight
-      ctx.fillStyle = '#FFFFFF';
+    // Optional neat stubble or trimmed beard along jaw/chin
+    if (spec.facialHair !== 'none') {
+      ctx.fillStyle =
+        spec.facialHair === 'stubble' ? 'rgba(55, 40, 30, 0.24)' : 'rgba(52, 36, 24, 0.78)';
       ctx.beginPath();
-      ctx.arc(leftX - 4, eyeY - 4, 4, 0, Math.PI * 2);
-      ctx.arc(rightX - 4, eyeY - 4, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Eyebrows
-    ctx.strokeStyle = '#4A3423';
-    ctx.lineWidth = 7;
-    if (expression === 'frustrated') {
-      ctx.beginPath();
-      ctx.moveTo(leftX - 16, eyeY - 26);
-      ctx.lineTo(leftX + 14, eyeY - 14);
-      ctx.moveTo(rightX + 16, eyeY - 26);
-      ctx.lineTo(rightX - 14, eyeY - 14);
-      ctx.stroke();
-    } else if (expression === 'confused') {
-      ctx.beginPath();
-      ctx.moveTo(leftX - 14, eyeY - 26);
-      ctx.lineTo(leftX + 14, eyeY - 20);
-      ctx.moveTo(rightX - 14, eyeY - 18);
-      ctx.lineTo(rightX + 14, eyeY - 28);
-      ctx.stroke();
-    } else if (expression === 'thinking') {
-      ctx.beginPath();
-      ctx.moveTo(leftX - 14, eyeY - 22);
-      ctx.lineTo(leftX + 14, eyeY - 22);
-      ctx.moveTo(rightX - 14, eyeY - 26);
-      ctx.lineTo(rightX + 14, eyeY - 20);
-      ctx.stroke();
-    } else if (expression === 'focused') {
-      ctx.beginPath();
-      ctx.moveTo(leftX - 14, eyeY - 22);
-      ctx.lineTo(leftX + 14, eyeY - 19);
-      ctx.moveTo(rightX - 14, eyeY - 19);
-      ctx.lineTo(rightX + 14, eyeY - 22);
-      ctx.stroke();
-    } else if (expression !== 'offline') {
-      ctx.beginPath();
-      ctx.moveTo(leftX - 13, eyeY - 24);
-      ctx.quadraticCurveTo(leftX, eyeY - 29, leftX + 13, eyeY - 24);
-      ctx.moveTo(rightX - 13, eyeY - 24);
-      ctx.quadraticCurveTo(rightX, eyeY - 29, rightX + 13, eyeY - 24);
-      ctx.stroke();
-    }
-
-    // Mouth per expression
-    ctx.strokeStyle = '#7C3E32';
-    ctx.fillStyle = '#B94A48';
-    ctx.lineWidth = 7;
-
-    if (expression === 'laughing' || expression === 'celebrating') {
-      ctx.beginPath();
-      ctx.arc(128, 160, 22, 0.08 * Math.PI, 0.92 * Math.PI);
+      ctx.moveTo(148, 344);
+      ctx.quadraticCurveTo(160, 442, 256, 462);
+      ctx.quadraticCurveTo(352, 442, 364, 344);
+      ctx.quadraticCurveTo(324, 378, 256, 382);
+      ctx.quadraticCurveTo(188, 378, 148, 344);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
-    } else if (expression === 'happy') {
+    }
+
+    // Draw semi-realistic stylized eyes with rich iris, limbal ring, lash line & catchlights
+    const drawAlmondEye = (cx: number, cy: number, tiredOffset = 0) => {
+      // Soft eyelid crease
+      ctx.strokeStyle = 'rgba(92, 58, 40, 0.42)';
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
-      ctx.arc(128, 156, 20, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.arc(cx, cy + 4, 40, Math.PI * 1.15, Math.PI * 1.85);
       ctx.stroke();
-    } else if (expression === 'frustrated') {
+
+      // Almond sclera
+      ctx.fillStyle = '#F8FAFC';
       ctx.beginPath();
-      ctx.arc(128, 184, 18, 1.2 * Math.PI, 1.8 * Math.PI);
+      ctx.ellipse(cx, cy + tiredOffset * 0.4, 36, Math.max(10, 23 - tiredOffset), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Clip iris inside eye opening
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + tiredOffset * 0.4, 35, Math.max(9, 22 - tiredOffset), 0, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Colored iris with subtle limbal ring
+      ctx.fillStyle = spec.eyeColor;
+      ctx.beginPath();
+      ctx.arc(cx, cy + 1, 21, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 3.5;
       ctx.stroke();
-    } else if (expression === 'confused') {
+
+      // Deep pupil
+      ctx.fillStyle = '#0B1120';
       ctx.beginPath();
-      ctx.moveTo(114, 168);
-      ctx.quadraticCurveTo(128, 160, 142, 170);
+      ctx.arc(cx, cy + 1, 10.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp corneal catchlights
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(cx - 7, cy - 6, 5.5, 0, Math.PI * 2);
+      ctx.arc(cx + 7, cy + 5, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Defined upper lash line
+      ctx.strokeStyle = '#181C24';
+      ctx.lineWidth = 8.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - 38, cy + 2 + tiredOffset * 0.3);
+      ctx.quadraticCurveTo(cx, cy - 26 + tiredOffset, cx + 38, cy + 2 + tiredOffset * 0.3);
       ctx.stroke();
-    } else if (expression === 'thinking') {
+    };
+
+    if (spec.expression === 'laughing' || spec.expression === 'celebrating') {
+      ctx.strokeStyle = '#181C24';
+      ctx.lineWidth = 10;
       ctx.beginPath();
-      ctx.moveTo(116, 166);
-      ctx.lineTo(138, 164);
+      ctx.arc(leftX, eyeY + 8, 28, Math.PI * 1.12, Math.PI * 1.88);
       ctx.stroke();
-    } else if (expression === 'tired') {
       ctx.beginPath();
-      ctx.ellipse(128, 170, 9, 12, 0, 0, Math.PI * 2);
+      ctx.arc(rightX, eyeY + 8, 28, Math.PI * 1.12, Math.PI * 1.88);
       ctx.stroke();
-    } else if (expression === 'offline') {
+    } else if (spec.expression === 'offline') {
+      ctx.strokeStyle = '#181C24';
+      ctx.lineWidth = 8;
       ctx.beginPath();
-      ctx.moveTo(114, 168);
-      ctx.lineTo(142, 168);
+      ctx.moveTo(leftX - 28, eyeY + 4);
+      ctx.quadraticCurveTo(leftX, eyeY + 16, leftX + 28, eyeY + 4);
+      ctx.moveTo(rightX - 28, eyeY + 4);
+      ctx.quadraticCurveTo(rightX, eyeY + 16, rightX + 28, eyeY + 4);
+      ctx.stroke();
+    } else if (spec.expression === 'tired') {
+      drawAlmondEye(leftX, eyeY, 10);
+      drawAlmondEye(rightX, eyeY, 10);
+    } else {
+      drawAlmondEye(leftX, eyeY, spec.expression === 'focused' ? 3 : 0);
+      drawAlmondEye(rightX, eyeY, spec.expression === 'focused' ? 3 : 0);
+    }
+
+    // Shaped Eyebrows matching hair color
+    ctx.strokeStyle = spec.browColor;
+    ctx.lineWidth = 11.5;
+    if (spec.expression === 'frustrated') {
+      ctx.beginPath();
+      ctx.moveTo(leftX - 34, eyeY - 52);
+      ctx.lineTo(leftX + 30, eyeY - 30);
+      ctx.moveTo(rightX + 34, eyeY - 52);
+      ctx.lineTo(rightX - 30, eyeY - 30);
+      ctx.stroke();
+    } else if (spec.expression === 'confused') {
+      ctx.beginPath();
+      ctx.moveTo(leftX - 32, eyeY - 54);
+      ctx.quadraticCurveTo(leftX, eyeY - 64, leftX + 28, eyeY - 46);
+      ctx.moveTo(rightX - 28, eyeY - 38);
+      ctx.quadraticCurveTo(rightX, eyeY - 42, rightX + 32, eyeY - 54);
+      ctx.stroke();
+    } else if (spec.expression === 'thinking') {
+      ctx.beginPath();
+      ctx.moveTo(leftX - 32, eyeY - 44);
+      ctx.lineTo(leftX + 28, eyeY - 42);
+      ctx.moveTo(rightX - 28, eyeY - 54);
+      ctx.quadraticCurveTo(rightX, eyeY - 64, rightX + 32, eyeY - 48);
+      ctx.stroke();
+    } else if (spec.expression === 'focused') {
+      ctx.beginPath();
+      ctx.moveTo(leftX - 32, eyeY - 46);
+      ctx.lineTo(leftX + 28, eyeY - 38);
+      ctx.moveTo(rightX - 28, eyeY - 38);
+      ctx.lineTo(rightX + 32, eyeY - 46);
       ctx.stroke();
     } else {
-      // Gentle warm smile (neutral & focused)
       ctx.beginPath();
-      ctx.arc(128, 154, 15, 0.2 * Math.PI, 0.8 * Math.PI);
+      ctx.moveTo(leftX - 34, eyeY - 46);
+      ctx.quadraticCurveTo(leftX - 2, eyeY - 58, leftX + 30, eyeY - 46);
+      ctx.moveTo(rightX - 30, eyeY - 46);
+      ctx.quadraticCurveTo(rightX + 2, eyeY - 58, rightX + 34, eyeY - 46);
       ctx.stroke();
+    }
+
+    // Semi-realistic lips & expressive mouth
+    const mouthY = 362;
+    ctx.strokeStyle = '#994D46';
+    ctx.fillStyle = '#C4635C';
+    ctx.lineWidth = 8.5;
+
+    if (spec.expression === 'laughing' || spec.expression === 'celebrating') {
+      ctx.beginPath();
+      ctx.moveTo(206, mouthY - 4);
+      ctx.quadraticCurveTo(256, mouthY + 4, 306, mouthY - 4);
+      ctx.quadraticCurveTo(294, mouthY + 46, 256, mouthY + 46);
+      ctx.quadraticCurveTo(218, mouthY + 46, 206, mouthY - 4);
+      ctx.closePath();
+      ctx.fillStyle = '#8B2F34';
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(222, mouthY - 1, 68, 12);
+    } else if (spec.expression === 'happy') {
+      ctx.beginPath();
+      ctx.moveTo(212, mouthY - 2);
+      ctx.quadraticCurveTo(256, mouthY + 28, 300, mouthY - 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(184, 90, 82, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(256, mouthY + 18, 26, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (spec.expression === 'frustrated') {
+      ctx.beginPath();
+      ctx.moveTo(218, mouthY + 18);
+      ctx.quadraticCurveTo(256, mouthY - 8, 294, mouthY + 18);
+      ctx.stroke();
+    } else if (spec.expression === 'confused') {
+      ctx.beginPath();
+      ctx.moveTo(222, mouthY + 8);
+      ctx.quadraticCurveTo(256, mouthY - 6, 290, mouthY + 12);
+      ctx.stroke();
+    } else if (spec.expression === 'thinking') {
+      ctx.beginPath();
+      ctx.moveTo(226, mouthY + 8);
+      ctx.lineTo(286, mouthY + 2);
+      ctx.stroke();
+    } else if (spec.expression === 'tired') {
+      ctx.beginPath();
+      ctx.ellipse(256, mouthY + 10, 15, 19, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#7A3538';
+      ctx.fill();
+      ctx.stroke();
+    } else if (spec.expression === 'offline') {
+      ctx.beginPath();
+      ctx.moveTo(224, mouthY + 6);
+      ctx.lineTo(288, mouthY + 6);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(218, mouthY + 2);
+      ctx.quadraticCurveTo(256, mouthY + 18, 294, mouthY + 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(196, 99, 92, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(256, mouthY + 13, 24, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  faceCache.set(expression, tex);
+  faceCache.set(key, tex);
   return tex;
 }
 
@@ -194,7 +293,6 @@ export function getEmoteTexture(emote: CharacterEmote): THREE.CanvasTexture | nu
     const spec = config[emote];
     ctx.clearRect(0, 0, 160, 160);
 
-    // Bubble circle + tail
     ctx.fillStyle = spec.bg;
     ctx.strokeStyle = spec.border;
     ctx.lineWidth = 8;

@@ -12,8 +12,20 @@ import { BuildingStructure } from '../structure/BuildingStructure';
 function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMode }) {
   const { camera } = useThree();
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
+  const cameraFocusTarget = useOfficeStore((s) => s.cameraFocusTarget);
 
   useEffect(() => {
+    if (cameraFocusTarget) {
+      camera.position.set(...cameraFocusTarget.position);
+      if (controlsRef.current) {
+        controlsRef.current.target.set(...cameraFocusTarget.lookAt);
+        controlsRef.current.update();
+      } else {
+        camera.lookAt(...cameraFocusTarget.lookAt);
+      }
+      return;
+    }
+
     const targetY =
       activeFloorView === 'all' ? 4.5 : getFloorY(activeFloorView) + 0.8;
     const camPos: [number, number, number] =
@@ -28,7 +40,7 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
     } else {
       camera.lookAt(3, targetY, 2);
     }
-  }, [activeFloorView, camera]);
+  }, [activeFloorView, camera, cameraFocusTarget]);
 
   return (
     <OrbitControls
@@ -37,7 +49,7 @@ function ManagementCameraRig({ activeFloorView }: { activeFloorView: FloorViewMo
       target={[3, 4.5, 2]}
       enableDamping
       dampingFactor={0.08}
-      minDistance={8}
+      minDistance={2.6}
       maxDistance={90}
       maxPolarAngle={Math.PI / 2.08}
       minPolarAngle={0.18}

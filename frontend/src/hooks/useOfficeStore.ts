@@ -52,6 +52,10 @@ interface OfficeState {
   selectedTarget: SelectedTarget;
   nearbyInteractable: NearbyInteractable | null;
   showActivityPanel: boolean;
+  cameraFocusTarget: {
+    position: [number, number, number];
+    lookAt: [number, number, number];
+  } | null;
 
   initialize: (dataSource?: OfficeDataSource) => Promise<() => void>;
   setInteractionMode: (mode: InteractionMode) => void;
@@ -59,6 +63,7 @@ interface OfficeState {
   setPlayerFloor: (floor: FloorNumber) => void;
   toggleRoomLabels: () => void;
   setAgentPreviewAnimation: (agentId: string, animation: CharacterAnimation | null) => void;
+  focusCameraOn: (position: [number, number, number], lookAt: [number, number, number]) => void;
   callElevator: (floor: FloorNumber) => void;
   setElevatorCurrentY: (y: number) => void;
   setElevatorArrived: (floor: FloorNumber) => void;
@@ -98,6 +103,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   selectedTarget: null,
   nearbyInteractable: null,
   showActivityPanel: true,
+  cameraFocusTarget: null,
 
   initialize: async (dataSource = defaultDataSource) => {
     set({ isLoading: true });
@@ -125,10 +131,11 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       interactionMode: mode,
       nearbyInteractable: null,
       isPlayerNearElevator: false,
+      cameraFocusTarget: null,
       activeFloorView: mode === 'exploration' ? state.playerFloor : state.activeFloorView,
     })),
 
-  setActiveFloorView: (floor) => set({ activeFloorView: floor }),
+  setActiveFloorView: (floor) => set({ activeFloorView: floor, cameraFocusTarget: null }),
 
   setPlayerFloor: (floor) =>
     set((state) => ({
@@ -145,6 +152,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         [agentId]: animation,
       },
     })),
+
+  focusCameraOn: (position, lookAt) => set({ cameraFocusTarget: { position, lookAt } }),
 
   callElevator: (floor) => set({ elevatorTargetFloor: floor }),
 
