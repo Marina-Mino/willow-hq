@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   Armchair,
   Bookshelf,
@@ -13,286 +14,274 @@ import {
   StorageCabinet,
   WaterCooler,
 } from '../furniture/FurnitureKit';
+import { getPolygonPropGeometries } from '../furniture/polygonPropBuilder';
+import {
+  ArcadeCabinet,
+  BeanbagChair,
+  CardboardArchiveBox,
+  CoatRack,
+  Dartboard,
+  FireExtinguisher,
+  FoosballTable,
+  KitchenSuite,
+  PoolTable,
+  RollingChartStand,
+  WallClock,
+  WetFloorSign,
+} from '../furniture/PolygonProps';
 
 /**
- * Ground Floor (Floor 1, Y = 0) complete interior design:
- * - Main Entrance & Reception (directory, sofas, plants, accent feature wall)
- * - Central Lobby (sculptural planter seating, art)
- * - Cafeteria & Dining Area (kitchen, fridges, coffee bar, dining tables, booths, recycling)
- * - Main Conference Room & Private Meeting Rooms A & B
- * - Social & Recreation Lounge (ping-pong, sofas, bookshelves)
- * - Ground Floor Restrooms A & B + Utility Closet
+ * Ground Floor (Floor 1, Y = 0) — Upgraded Synty POLYGON Office Pack interior:
+ * - Main Entrance & Reception: slatted oak reception counter, warm woven rug, mid-century sofas, coat rack, palms
+ * - Central Lobby: sculptural wood planter island with faceted multi-tier atrium tree, framed art, wall clock
+ * - Cafeteria & Office Kitchen (Screenshot_05!): full white cabinet kitchen, red fridge, drink cooler + neon cactus,
+ *   snack vending machine, Employee of the Month wall, island with barstools/donuts/fruit/cake, cafe booths & wet floor sign
+ * - Main Conference & Private Meetings (Screenshot_01!): lived-in laptops, spider phone, folders, profit charts, clocks
+ * - Social & Recreation Lounge (Screenshot_05 & Screenshot_04!): Pool Table, Foosball Table, Retro Arcade Cabinet,
+ *   faceted beanbags, mid-century sofa, dartboard, water cooler & coat rack!
  */
 export function GroundFloorInterior() {
+  const propGeos = useMemo(() => getPolygonPropGeometries(), []);
+
   return (
     <group>
       {/* =================================================================== */}
       {/* A. MAIN ENTRANCE & RECEPTION (X: -7..+7, Z: +2..+15)                */}
       {/* =================================================================== */}
       <group>
-        {/* Welcome area woven rug */}
+        {/* Warm woven reception rug */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 9.4]} receiveShadow>
           <planeGeometry args={[8.8, 5.2]} />
-          <meshStandardMaterial color="#E6D5BC" roughness={0.95} />
+          <meshStandardMaterial color="#DCD1BE" roughness={0.95} />
         </mesh>
 
         {/* Illuminated Willow Headquarters Directory Board (East side of reception) */}
         <group position={[5.6, 0, 11.4]} rotation={[0, -Math.PI / 4, 0]}>
           <mesh position={[0, 0.45, 0]} castShadow>
-            <boxGeometry args={[0.25, 0.9, 0.25]} />
-            <meshStandardMaterial color="#334155" />
+            <boxGeometry args={[0.24, 0.9, 0.24]} />
+            <meshStandardMaterial color="#2D3440" flatShading />
           </mesh>
           <DisplayBoard
             position={[0, 1.55, 0]}
             width={2.3}
             height={1.45}
             theme="directory"
-            frameColor="#1E293B"
+            frameColor="#1E242D"
           />
         </group>
 
-        {/* Visitor Waiting Lounge (West side of reception, clear of entrance doors) */}
-        <Sofa position={[-4.5, 0, 11.5]} rotationY={Math.PI / 2} width={2.8} color="#0D9488" />
-        <Armchair position={[-3.2, 0, 13.6]} rotationY={Math.PI} color="#F59E0B" />
-        <CoffeeTable position={[-2.9, 0, 11.5]} width={1.3} depth={0.85} />
+        {/* Visitor Waiting Lounge (West side of reception, warm Synty muted teal + camel) */}
+        <Sofa
+          position={[-4.6, 0, 11.4]}
+          rotationY={Math.PI / 2}
+          width={2.8}
+          color="#3A6B6E"
+          pillowColor="#D4A359"
+        />
+        <Armchair position={[-3.1, 0, 13.6]} rotationY={Math.PI} color="#C78548" />
+        <CoffeeTable position={[-2.9, 0, 11.4]} width={1.35} depth={0.85} woodColor="#6D4830" />
 
-        {/* Entrance Decorative Plants */}
-        <PottedPlant position={[-5.8, 0, 13.8]} scale={1.15} />
-        <PottedPlant position={[5.8, 0, 13.8]} scale={1.15} />
-        <PottedPlant position={[-5.6, 0, 4.4]} scale={1.0} />
-        <PottedPlant position={[5.4, 0, 4.4]} scale={1.0} />
+        {/* Entrance Faceted Indoor Palms, Snake Plants & Coat Rack */}
+        <PottedPlant position={[-5.9, 0, 13.8]} scale={1.1} variant="palm" potColor="#D6D1C7" />
+        <PottedPlant position={[5.9, 0, 13.8]} scale={1.1} variant="palm" potColor="#D6D1C7" />
+        <PottedPlant position={[-5.7, 0, 4.4]} scale={1.0} variant="snake" potColor="#B8764B" />
+        <PottedPlant position={[5.5, 0, 4.4]} scale={1.0} variant="snake" potColor="#B8764B" />
+        <CoatRack position={[-6.1, 0, 8.2]} />
       </group>
 
       {/* =================================================================== */}
       {/* B. CENTRAL LOBBY & ATRIUM (X: -6..+11, Z: -9..+2)                   */}
       {/* =================================================================== */}
       <group>
-        {/* Sculptural circular center planter & curved seating island */}
+        {/* Sculptural wooden planter bench island with faceted Synty indoor atrium tree */}
         <group position={[2.2, 0, -2.8]}>
-          <mesh position={[0, 0.28, 0]} castShadow receiveShadow>
-            <cylinderGeometry args={[1.45, 1.55, 0.56, 20]} />
-            <meshStandardMaterial color="#C89B6E" roughness={0.72} />
+          <mesh position={[0, 0.26, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[1.42, 1.52, 0.52, 8]} />
+            <meshStandardMaterial color="#A87A51" roughness={0.72} flatShading />
           </mesh>
-          <mesh position={[0, 0.58, 0]}>
-            <cylinderGeometry args={[0.85, 0.9, 0.24, 16]} />
-            <meshStandardMaterial color="#5C4033" roughness={0.95} />
+          <mesh position={[0, 0.54, 0]}>
+            <cylinderGeometry args={[0.92, 0.96, 0.14, 8]} />
+            <meshStandardMaterial color="#4E3829" roughness={0.95} flatShading />
           </mesh>
-          {/* Tall indoor atrium tree */}
-          <mesh position={[0, 1.4, 0]} castShadow>
-            <cylinderGeometry args={[0.14, 0.2, 1.7, 8]} />
-            <meshStandardMaterial color="#7C5638" />
+          {/* Faceted angular atrium tree trunk + crisp flat-shaded polyhedral foliage */}
+          <mesh geometry={propGeos.treeTrunk} position={[0, 0.52, 0]} scale={[0.55, 0.78, 0.55]} castShadow>
+            <meshStandardMaterial color="#6D4830" roughness={0.86} flatShading />
           </mesh>
-          <mesh position={[0, 2.35, 0]} castShadow>
-            <dodecahedronGeometry args={[0.92, 1]} />
-            <meshStandardMaterial color="#4D9B45" roughness={0.84} />
+          <mesh geometry={propGeos.foliageCrown} position={[0, 2.38, 0]} scale={[0.88, 0.76, 0.88]} castShadow>
+            <meshStandardMaterial color="#588C43" roughness={0.82} flatShading />
           </mesh>
-          <mesh position={[0.45, 2.65, 0.25]} castShadow>
-            <dodecahedronGeometry args={[0.56, 1]} />
-            <meshStandardMaterial color="#65B857" roughness={0.84} />
+          <mesh geometry={propGeos.foliageCrown} position={[0.48, 2.72, 0.26]} scale={[0.52, 0.48, 0.52]} castShadow>
+            <meshStandardMaterial color="#73A85A" roughness={0.82} flatShading />
+          </mesh>
+          <mesh geometry={propGeos.foliageCrown} position={[-0.45, 2.6, -0.22]} scale={[0.48, 0.44, 0.48]} castShadow>
+            <meshStandardMaterial color="#4D803B" roughness={0.82} flatShading />
           </mesh>
         </group>
 
-        {/* Lobby framed art & plants near core */}
+        {/* Lobby framed Willow art, wall clock, fire extinguisher & faceted palms */}
         <DisplayBoard
           position={[-5.8, 1.85, -5.4]}
           rotationY={Math.PI / 2}
           width={2.4}
           height={1.45}
           theme="wall-art-2"
-          frameColor="#7C5638"
+          frameColor="#6D4830"
         />
-        <PottedPlant position={[10.1, 0, -5.4]} scale={1.1} />
-        <PottedPlant position={[-5.2, 0, -8.2]} scale={0.9} />
+        <WallClock position={[-5.82, 2.45, -2.5]} rotationY={Math.PI / 2} />
+        <FireExtinguisher position={[5.2, 0.85, -8.8]} />
+        <PottedPlant position={[10.1, 0, -5.4]} scale={1.1} variant="palm" />
+        <PottedPlant position={[-5.2, 0, -8.2]} scale={0.95} variant="snake" potColor="#C87D55" />
       </group>
 
       {/* =================================================================== */}
-      {/* C. CAFETERIA & DINING AREA (X: +7..+22, Z: +2..+15)                 */}
+      {/* C. CAFETERIA & OFFICE KITCHEN (X: +7..+22, Z: +2..+15)              */}
+      {/* Directly inspired by Screenshot_05!                                 */}
       {/* =================================================================== */}
       <group>
-        {/* Kitchen Prep & Food Serving Counter (North-East wall, Z: +2.6..+4.2) */}
-        <group position={[17.8, 0, 3.0]}>
-          <mesh position={[0, 0.48, 0]} castShadow receiveShadow>
-            <boxGeometry args={[6.8, 0.96, 0.9]} />
-            <meshStandardMaterial color="#F8FAFC" roughness={0.5} />
-          </mesh>
-          <mesh position={[0, 0.98, 0]}>
-            <boxGeometry args={[6.9, 0.08, 0.98]} />
-            <meshStandardMaterial color="#B6895B" roughness={0.62} />
-          </mesh>
-          {/* Sneeze guard & warm food trays */}
-          <mesh position={[-1.4, 1.24, 0.2]}>
-            <boxGeometry args={[2.6, 0.42, 0.04]} />
-            <meshStandardMaterial color="#BAE6FD" transparent opacity={0.45} />
-          </mesh>
-          {[-2.2, -1.3, -0.4].map((tx, i) => (
-            <mesh key={i} position={[tx, 1.04, 0]}>
-              <boxGeometry args={[0.68, 0.08, 0.48]} />
-              <meshStandardMaterial color={i === 1 ? '#FB923C' : '#E2E8F0'} />
-            </mesh>
-          ))}
-        </group>
+        {/* Full Synty Office Kitchen Suite + Central Island + Barstools + Vending Machine */}
+        <KitchenSuite position={[14.8, 0, 3.1]} />
 
-        {/* Stainless Double Refrigerators & Kitchen Storage (North-West cafe wall) */}
-        <group position={[9.4, 0, 2.8]}>
-          {[-0.65, 0.65].map((fx, i) => (
-            <group key={i} position={[fx, 0, 0]}>
-              <mesh position={[0, 1.05, 0]} castShadow>
-                <boxGeometry args={[1.05, 2.1, 0.82]} />
-                <meshStandardMaterial color="#CBD5E1" metalness={0.45} roughness={0.32} />
-              </mesh>
-              <mesh position={[0.38, 1.2, 0.43]}>
-                <boxGeometry args={[0.05, 0.55, 0.05]} />
-                <meshStandardMaterial color="#475569" />
-              </mesh>
-            </group>
-          ))}
-        </group>
+        {/* Water Cooler & Yellow "CAUTION WET FLOOR" Sign (Screenshot_05!) */}
+        <WaterCooler position={[8.2, 0, 3.1]} />
+        <WetFloorSign position={[16.8, 0, 6.9]} rotationY={0.45} />
+        <FireExtinguisher position={[10.5, 0.85, 2.3]} />
 
-        {/* Espresso / Coffee & Drinks Station (West side of Cafeteria, Z: +10.2) */}
-        <group position={[8.0, 0, 11.4]} rotation={[0, Math.PI / 2, 0]}>
-          <mesh position={[0, 0.48, 0]} castShadow receiveShadow>
-            <boxGeometry args={[3.4, 0.96, 0.78]} />
-            <meshStandardMaterial color="#7C5638" roughness={0.72} />
-          </mesh>
-          <mesh position={[0, 0.98, 0]}>
-            <boxGeometry args={[3.5, 0.08, 0.86]} />
-            <meshStandardMaterial color="#F8FAFC" roughness={0.45} />
-          </mesh>
-          {/* Espresso Machine */}
-          <mesh position={[-0.7, 1.24, -0.05]} castShadow>
-            <boxGeometry args={[0.68, 0.46, 0.45]} />
-            <meshStandardMaterial color="#DC2626" roughness={0.35} metalness={0.3} />
-          </mesh>
-          {/* Cup stack & pastry dome */}
-          <mesh position={[0.5, 1.12, 0]}>
-            <cylinderGeometry args={[0.26, 0.26, 0.22, 14]} />
-            <meshStandardMaterial color="#E0F2FE" transparent opacity={0.55} />
-          </mesh>
-        </group>
-
-        {/* Trash & Recycling Station */}
-        <group position={[11.4, 0, 2.75]}>
-          {[
-            { x: -0.35, color: '#22C55E' },
-            { x: 0.35, color: '#3B82F6' },
-            { x: 1.05, color: '#475569' },
-          ].map((bin, i) => (
-            <mesh key={i} position={[bin.x, 0.42, 0]} castShadow>
-              <boxGeometry args={[0.52, 0.84, 0.48]} />
-              <meshStandardMaterial color={bin.color} roughness={0.6} />
-            </mesh>
-          ))}
-        </group>
-
-        {/* Dining Tables with Colorful Chairs */}
-        <DiningTableSet position={[13.2, 0, 7.6]} />
-        <DiningTableSet position={[17.6, 0, 7.6]} />
-        <DiningTableSet position={[13.2, 0, 11.4]} />
+        {/* Dining Tables with Warm Muted Cafe Chairs (keeps Alex's [15.2, 0, 9.6] clear!) */}
+        <DiningTableSet position={[11.2, 0, 8.6]} />
+        <DiningTableSet position={[18.8, 0, 8.8]} />
+        <DiningTableSet position={[11.4, 0, 12.2]} />
 
         {/* Cozy Cushioned Dining Booths along the sunlit South-East windows */}
-        <DiningBooth position={[19.8, 0, 12.6]} rotationY={Math.PI / 2} seatColor="#EA580C" />
-        <DiningBooth position={[10.4, 0, 13.4]} rotationY={0} seatColor="#0EA5E9" />
+        <DiningBooth position={[19.2, 0, 12.8]} rotationY={Math.PI / 2} seatColor="#B35D3E" />
+        <DiningBooth position={[14.6, 0, 13.4]} rotationY={0} seatColor="#3B6E75" />
 
-        {/* Cafeteria Plants */}
-        <PottedPlant position={[21.1, 0, 5.2]} scale={1.0} />
-        <PottedPlant position={[21.1, 0, 14.0]} scale={1.05} />
-        <PottedPlant position={[8.0, 0, 4.4]} scale={0.9} />
+        {/* Cafeteria Faceted Palms */}
+        <PottedPlant position={[21.1, 0, 5.2]} scale={1.05} variant="palm" />
+        <PottedPlant position={[21.1, 0, 14.0]} scale={1.05} variant="palm" />
+        <PottedPlant position={[8.0, 0, 13.8]} scale={0.95} variant="snake" potColor="#B8764B" />
       </group>
 
       {/* =================================================================== */}
-      {/* D. MAIN MEETING & CONFERENCE WING (West Wing)                       */}
+      {/* D. MAIN CONFERENCE & MEETING WING (West Wing — Screenshot_01!)      */}
       {/* =================================================================== */}
-      {/* Large Main Conference Room (X: -22..-7, Z: +2..+15) */}
       <group>
         <ConferenceTable
           position={[-14.6, 0, 8.6]}
           length={6.6}
           width={2.0}
           seatsPerSide={4}
-          woodColor="#A67951"
-          chairColor="#14B8A6"
+          woodColor="#9A714C"
+          chairColor="#3A545E"
         />
-        {/* Giant Presentation Display + Whiteboards on West wall */}
+        {/* Iconic Synty Conference Presentation Board ("WILLOW HQ — AGENT OUTPUT & GROWTH") */}
         <DisplayBoard
-          position={[-21.78, 1.85, 8.6]}
+          position={[-21.78, 1.88, 8.6]}
           rotationY={Math.PI / 2}
-          width={4.2}
-          height={2.1}
-          theme="presentation"
+          width={4.4}
+          height={2.15}
+          theme="profits-chart"
+          frameColor="#2B313B"
         />
         <DisplayBoard
-          position={[-16.4, 1.8, 14.78]}
+          position={[-16.4, 1.82, 14.78]}
           rotationY={Math.PI}
           width={2.8}
           height={1.55}
           theme="kanban"
-          frameColor="#64748B"
+          frameColor="#475569"
         />
-        <StorageCabinet position={[-8.6, 0, 13.4]} rotationY={Math.PI} width={2.4} color="#E2E8F0" />
-        <PottedPlant position={[-20.8, 0, 13.8]} scale={1.1} />
-        <PottedPlant position={[-20.8, 0, 3.4]} scale={1.0} />
+        <WallClock position={[-21.78, 2.58, 4.6]} rotationY={Math.PI / 2} />
+        <RollingChartStand position={[-19.8, 0, 12.6]} rotationY={2.4} />
+        <StorageCabinet
+          position={[-8.6, 0, 13.4]}
+          rotationY={Math.PI}
+          width={2.4}
+          color="#CBD2DA"
+          topDecor="files"
+        />
+        <CardboardArchiveBox position={[-10.4, 0, 13.4]} rotationY={0.28} />
+        <PottedPlant position={[-20.8, 0, 13.8]} scale={1.15} variant="palm" />
+        <PottedPlant position={[-20.8, 0, 3.4]} scale={1.05} variant="palm" />
       </group>
 
       {/* Private Meeting Room A (X: -22..-14, Z: -15..-2) */}
       <group>
-        <RoundMeetingTable position={[-18.0, 0, -8.5]} radius={1.25} chairColor="#38BDF8" />
+        <RoundMeetingTable position={[-18.0, 0, -8.5]} radius={1.25} chairColor="#3B6E8C" />
         <DisplayBoard
-          position={[-14.22, 1.8, -8.5]}
+          position={[-14.22, 1.85, -8.5]}
           rotationY={-Math.PI / 2}
-          width={2.6}
-          height={1.5}
-          theme="presentation"
+          width={2.8}
+          height={1.55}
+          theme="profits-chart"
         />
-        <StorageCabinet position={[-18.0, 0, -14.2]} width={2.0} />
-        <PottedPlant position={[-20.9, 0, -13.8]} scale={0.95} />
+        <WallClock position={[-14.22, 2.55, -5.2]} rotationY={-Math.PI / 2} />
+        <StorageCabinet position={[-18.0, 0, -14.2]} width={2.0} topDecor="globe" />
+        <PottedPlant position={[-20.9, 0, -13.8]} scale={1.0} variant="palm" />
       </group>
 
       {/* Private Meeting Room B (X: -14..-6, Z: -15..-2) */}
       <group>
-        <RoundMeetingTable position={[-10.0, 0, -8.5]} radius={1.25} chairColor="#F59E0B" />
+        <RoundMeetingTable position={[-10.0, 0, -8.5]} radius={1.25} chairColor="#B87A3D" />
         <DisplayBoard
-          position={[-6.22, 1.8, -8.5]}
+          position={[-6.22, 1.85, -8.5]}
           rotationY={-Math.PI / 2}
-          width={2.6}
-          height={1.5}
+          width={2.8}
+          height={1.55}
           theme="calendar"
         />
         <Bookshelf position={[-13.5, 0, -8.5]} rotationY={Math.PI / 2} width={2.2} />
-        <PottedPlant position={[-7.1, 0, -13.8]} scale={0.95} />
+        <CardboardArchiveBox position={[-13.2, 0, -11.4]} rotationY={-0.25} />
+        <PottedPlant position={[-7.1, 0, -13.8]} scale={1.0} variant="snake" />
       </group>
 
       {/* =================================================================== */}
-      {/* SOCIAL & BREAK LOUNGE (North-East, X: +11..+22, Z: -15..-2)         */}
+      {/* E. SOCIAL & GAME LOUNGE (North-East — Screenshot_05 & Screenshot_04!) */}
+      {/* Keeps Maya's [15.4, 0, -8.8] standing zone cleanly open!            */}
       {/* =================================================================== */}
       <group>
-        {/* Cozy lounge rug */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[15.4, 0.045, -10.8]} receiveShadow>
-          <planeGeometry args={[6.4, 4.8]} />
-          <meshStandardMaterial color="#FCE7F3" roughness={0.95} />
+        {/* Warm terracotta & slate layered lounge rugs */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[15.4, 0.045, -11.6]} receiveShadow>
+          <planeGeometry args={[6.2, 4.4]} />
+          <meshStandardMaterial color="#B96556" roughness={0.95} />
         </mesh>
-        <Sofa position={[15.4, 0, -13.0]} rotationY={0} width={3.0} color="#EC4899" />
-        <Sofa position={[12.4, 0, -10.2]} rotationY={Math.PI / 2} width={2.4} color="#6366F1" />
-        <CoffeeTable position={[15.4, 0, -10.4]} width={1.8} depth={1.0} />
-        {/* Ping-Pong / Recreation Table (nod to Reference Image 3!) */}
-        <group position={[18.2, 0, -6.4]}>
-          <mesh position={[0, 0.76, 0]} castShadow receiveShadow>
-            <boxGeometry args={[2.5, 0.08, 1.45]} />
-            <meshStandardMaterial color="#1D4ED8" roughness={0.55} />
-          </mesh>
-          <mesh position={[0, 0.87, 0]}>
-            <boxGeometry args={[0.04, 0.16, 1.48]} />
-            <meshStandardMaterial color="#F8FAFC" />
-          </mesh>
-          {[-0.95, 0.95].map((x, i) => (
-            <mesh key={i} position={[x, 0.38, 0]}>
-              <boxGeometry args={[0.1, 0.74, 1.1]} />
-              <meshStandardMaterial color="#334155" />
-            </mesh>
-          ))}
-        </group>
-        <Bookshelf position={[11.42, 0, -5.4]} rotationY={Math.PI / 2} width={2.4} />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[18.6, 0.045, -6.2]} receiveShadow>
+          <planeGeometry args={[4.4, 3.4]} />
+          <meshStandardMaterial color="#496A81" roughness={0.95} />
+        </mesh>
+
+        {/* Mid-Century Wood-Frame Oatmeal Sofa + Coffee Table stacked with magazines */}
+        <Sofa
+          position={[15.4, 0, -13.2]}
+          rotationY={0}
+          width={2.8}
+          color="#E5DED0"
+          pillowColor="#C85A4A"
+        />
+        <CoffeeTable position={[15.4, 0, -11.1]} width={1.55} depth={0.85} woodColor="#3B4252" />
+
+        {/* Cozy Faceted Synty Beanbag Chairs (Screenshot_05!) */}
+        <BeanbagChair position={[12.8, 0, -11.4]} rotationY={0.8} color="#C85A4A" />
+        <BeanbagChair position={[13.2, 0, -9.8]} rotationY={0.4} color="#8BA45B" />
+        <BeanbagChair position={[18.4, 0, -12.4]} rotationY={-0.6} color="#4A7EA8" />
+        <BeanbagChair position={[20.2, 0, -11.2]} rotationY={-1.2} color="#D4A64A" />
+
+        {/* Retro Glowing Arcade Cabinet (Screenshot_05 left!) */}
+        <ArcadeCabinet position={[11.8, 0, -13.6]} rotationY={0.45} />
+
+        {/* Faceted Synty Billiards / Pool Table (Screenshot_05!) */}
+        <PoolTable position={[18.6, 0, -6.2]} rotationY={0} />
+
+        {/* Faceted Synty Foosball Table (Screenshot_04!) */}
+        <FoosballTable position={[13.6, 0, -5.2]} rotationY={0.18} />
+
+        {/* Wall Dartboard, Clock, Bookshelf, Water Cooler, Coat Rack & Palms */}
+        <Dartboard position={[11.22, 1.85, -8.5]} rotationY={Math.PI / 2} />
+        <WallClock position={[15.4, 2.48, -14.78]} rotationY={0} />
+        <Bookshelf position={[11.44, 0, -6.2]} rotationY={Math.PI / 2} width={2.2} />
         <WaterCooler position={[11.6, 0, -3.2]} />
-        <PottedPlant position={[20.8, 0, -13.8]} scale={1.1} />
+        <CoatRack position={[20.8, 0, -13.8]} />
+        <PottedPlant position={[20.8, 0, -3.2]} scale={1.1} variant="palm" />
+        <PottedPlant position={[12.0, 0, -14.1]} scale={0.95} variant="palm" />
       </group>
 
       {/* =================================================================== */}
@@ -307,12 +296,18 @@ export function GroundFloorInterior() {
           <group key={i} position={[rx, 0, -1.2]}>
             <mesh position={[0, 1.05, 0]} castShadow>
               <boxGeometry args={[0.95, 2.1, 0.8]} />
-              <meshStandardMaterial color="#1E293B" roughness={0.5} />
+              <meshStandardMaterial color="#1E242D" roughness={0.48} flatShading />
             </mesh>
-            <mesh position={[0, 1.5, 0.41]}>
-              <planeGeometry args={[0.7, 0.12]} />
-              <meshStandardMaterial color="#22C55E" emissive="#22C55E" emissiveIntensity={0.8} />
-            </mesh>
+            {[1.75, 1.5, 1.25].map((ly, li) => (
+              <mesh key={li} position={[0, ly, 0.41]}>
+                <planeGeometry args={[0.72, 0.08]} />
+                <meshStandardMaterial
+                  color={li === 0 ? '#22C55E' : '#38BDF8'}
+                  emissive={li === 0 ? '#22C55E' : '#38BDF8'}
+                  emissiveIntensity={0.85}
+                />
+              </mesh>
+            ))}
           </group>
         ))}
       </group>

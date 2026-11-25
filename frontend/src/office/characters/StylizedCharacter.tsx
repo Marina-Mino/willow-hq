@@ -112,12 +112,12 @@ export function StylizedCharacter({
     const t = clock.getElapsedTime() + phaseOffset;
     const k = Math.min(1, delta * 11);
 
-    // Hide overhead nameplate during close-up hero portrait views (< 3.5m) so faces stay spotless
+    // Hide overhead nameplate during close & medium portrait/room views (< 5.5m) so scenes stay cinema-clean
     if (labelGroupRef.current && rootRef.current) {
       rootRef.current.getWorldPosition(tempWorldPos);
       tempWorldPos.y += isSeatedAnim ? 1.2 : 1.45;
       const dist = camera.position.distanceTo(tempWorldPos);
-      labelGroupRef.current.visible = showLabel && dist >= 3.45;
+      labelGroupRef.current.visible = showLabel && dist >= 5.5;
     }
 
     // Organic contrapposto defaults (never stiff or rigidly symmetric!)

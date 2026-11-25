@@ -39,22 +39,18 @@ function createWoodPlankTexture(
 
     for (let r = 0; r < rows; r += 1) {
       const y = r * rowH;
-      // Subtle per-plank brightness variation for natural cozy wood
-      ctx.fillStyle = r % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)';
+      ctx.fillStyle = r % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)';
       ctx.fillRect(0, y, w, rowH);
 
-      // Soft wood grain streaks
       ctx.fillStyle = grainHex;
       for (let g = 0; g < 6; g += 1) {
         const gy = y + 6 + g * ((rowH - 12) / 6);
         ctx.fillRect(0, gy, w, 2);
       }
 
-      // Horizontal plank seam
       ctx.fillStyle = seamHex;
       ctx.fillRect(0, y, w, 2);
 
-      // Staggered vertical plank joints
       const offset = (r % 3) * 170 + 60;
       ctx.fillRect(offset % w, y, 2, rowH);
       ctx.fillRect((offset + 256) % w, y, 2, rowH);
@@ -93,6 +89,11 @@ function createCarpetTexture(
   return makeCanvasTexture(256, 256, repeatX, repeatY, (ctx, w, h) => {
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, w, h);
+    // Modern office modular carpet tile seams + subtle weave (like Screenshot_05 & Screenshot_11!)
+    ctx.strokeStyle = 'rgba(30,41,59,0.12)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0, 0, w / 2, h / 2);
+    ctx.strokeRect(w / 2, h / 2, w / 2, h / 2);
     ctx.fillStyle = accentHex;
     for (let y = 0; y < h; y += 8) {
       for (let x = (y / 8) % 2 === 0 ? 0 : 4; x < w; x += 8) {
@@ -124,6 +125,7 @@ export interface HqMaterialSet {
     glassExterior: THREE.MeshPhysicalMaterial;
     glassRailing: THREE.MeshPhysicalMaterial;
     doorWood: THREE.MeshStandardMaterial;
+    blindSlat: THREE.MeshStandardMaterial;
   };
   structure: {
     slabEdge: THREE.MeshStandardMaterial;
@@ -141,76 +143,77 @@ export interface HqMaterialSet {
 let cachedMaterials: HqMaterialSet | null = null;
 
 /**
- * Shared singleton material library for Willow Headquarters.
- * Reusing materials across all 3 storeys reduces GPU memory and WebGL state switches.
+ * Shared singleton Synty POLYGON-inspired material library for Willow Headquarters.
+ * Uses warm honey oak, walnut, modular greige office carpet, crisp plaster, and dark architectural steel.
  */
 export function getHqMaterials(): HqMaterialSet {
   if (cachedMaterials) return cachedMaterials;
 
-  const oakTex = createWoodPlankTexture('#DFC39D', 'rgba(155,112,70,0.14)', 'rgba(120,86,52,0.28)', 6, 4);
-  const walnutTex = createWoodPlankTexture('#9A7253', 'rgba(72,44,24,0.18)', 'rgba(56,34,18,0.34)', 6, 4);
-  const tileTex = createTileTexture('#ECEFF2', '#E2E7EC', '#CBD5E1', 6, 6);
-  const carpetTex = createCarpetTexture('#C7D3DF', 'rgba(71,85,105,0.14)', 5, 5);
-  const stoneTex = createTileTexture('#DFDDD8', '#D6D3CD', '#BFBCB4', 4, 4);
-  const terraceTex = createWoodPlankTexture('#BFA181', 'rgba(92,68,42,0.16)', 'rgba(78,56,34,0.32)', 4, 4);
+  const oakTex = createWoodPlankTexture('#D5B48C', 'rgba(138,96,58,0.16)', 'rgba(105,72,42,0.32)', 6, 4);
+  const walnutTex = createWoodPlankTexture('#8C6548', 'rgba(62,38,20,0.2)', 'rgba(48,28,14,0.36)', 6, 4);
+  const tileTex = createTileTexture('#E5E8EC', '#DCE0E5', '#C2C9D2', 6, 6);
+  const carpetTex = createCarpetTexture('#9EA6B4', 'rgba(51,65,85,0.14)', 5, 5);
+  const stoneTex = createTileTexture('#D8D5CF', '#CECBC4', '#B5B1A8', 4, 4);
+  const terraceTex = createWoodPlankTexture('#B69573', 'rgba(84,60,36,0.18)', 'rgba(68,48,28,0.34)', 4, 4);
 
   cachedMaterials = {
     floors: {
       wood: new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.72, metalness: 0.04 }),
       walnut: new THREE.MeshStandardMaterial({ map: walnutTex, roughness: 0.65, metalness: 0.06 }),
-      tile: new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.55, metalness: 0.05 }),
+      tile: new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.52, metalness: 0.05 }),
       carpet: new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.92, metalness: 0 }),
       stone: new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.8, metalness: 0.03 }),
       terrace: new THREE.MeshStandardMaterial({ map: terraceTex, roughness: 0.82, metalness: 0.02 }),
-      grass: new THREE.MeshStandardMaterial({ color: '#78C257', roughness: 0.95 }),
+      grass: new THREE.MeshStandardMaterial({ color: '#6DA853', roughness: 0.94, flatShading: true }),
     },
     walls: {
-      plaster: new THREE.MeshStandardMaterial({ color: '#F3EFE8', roughness: 0.88 }),
-      plasterWarm: new THREE.MeshStandardMaterial({ color: '#EAE3D6', roughness: 0.86 }),
-      exteriorFacade: new THREE.MeshStandardMaterial({ color: '#E8E3DA', roughness: 0.8 }),
-      woodBaseboard: new THREE.MeshStandardMaterial({ color: '#8A6345', roughness: 0.72 }),
-      woodPartitionLower: new THREE.MeshStandardMaterial({ color: '#A4754F', roughness: 0.74 }),
-      mullionDark: new THREE.MeshStandardMaterial({ color: '#2F3640', roughness: 0.45, metalness: 0.35 }),
-      mullionBronze: new THREE.MeshStandardMaterial({ color: '#6B533E', roughness: 0.45, metalness: 0.3 }),
+      plaster: new THREE.MeshStandardMaterial({ color: '#EAE5DC', roughness: 0.88 }),
+      plasterWarm: new THREE.MeshStandardMaterial({ color: '#E1D8C8', roughness: 0.86 }),
+      exteriorFacade: new THREE.MeshStandardMaterial({ color: '#DFDAD0', roughness: 0.82 }),
+      woodBaseboard: new THREE.MeshStandardMaterial({ color: '#7A563C', roughness: 0.72 }),
+      woodPartitionLower: new THREE.MeshStandardMaterial({ color: '#996D4B', roughness: 0.74 }),
+      mullionDark: new THREE.MeshStandardMaterial({ color: '#2B313B', roughness: 0.45, metalness: 0.35 }),
+      mullionBronze: new THREE.MeshStandardMaterial({ color: '#5E4735', roughness: 0.45, metalness: 0.3 }),
       glassInterior: new THREE.MeshPhysicalMaterial({
-        color: '#D8F1FF',
+        color: '#D4ECFA',
         transparent: true,
-        opacity: 0.3,
+        opacity: 0.28,
         roughness: 0.08,
         metalness: 0.05,
         depthWrite: false,
       }),
       glassExterior: new THREE.MeshPhysicalMaterial({
-        color: '#BCE6FF',
+        color: '#B6DFF7',
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.32,
         roughness: 0.06,
         metalness: 0.1,
         depthWrite: false,
       }),
       glassRailing: new THREE.MeshPhysicalMaterial({
-        color: '#BAE6FD',
+        color: '#B6DFF7',
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.4,
         roughness: 0.08,
         depthWrite: false,
       }),
-      doorWood: new THREE.MeshStandardMaterial({ color: '#B48358', roughness: 0.68 }),
+      doorWood: new THREE.MeshStandardMaterial({ color: '#A57850', roughness: 0.68 }),
+      blindSlat: new THREE.MeshStandardMaterial({ color: '#8C8881', roughness: 0.65, flatShading: true }),
     },
     structure: {
-      slabEdge: new THREE.MeshStandardMaterial({ color: '#D6D1C7', roughness: 0.78 }),
-      columnDark: new THREE.MeshStandardMaterial({ color: '#39414C', roughness: 0.5, metalness: 0.25 }),
-      roofDeck: new THREE.MeshStandardMaterial({ color: '#CFD4DA', roughness: 0.85 }),
-      stairTread: new THREE.MeshStandardMaterial({ color: '#C49A6C', roughness: 0.7 }),
-      stairSteel: new THREE.MeshStandardMaterial({ color: '#3B4252', roughness: 0.45, metalness: 0.45 }),
-      ceilingPanel: new THREE.MeshStandardMaterial({ color: '#F6F4EF', roughness: 0.9 }),
+      slabEdge: new THREE.MeshStandardMaterial({ color: '#C8C2B7', roughness: 0.8 }),
+      columnDark: new THREE.MeshStandardMaterial({ color: '#2F3640', roughness: 0.48, metalness: 0.28 }),
+      roofDeck: new THREE.MeshStandardMaterial({ color: '#C6CCD3', roughness: 0.85 }),
+      stairTread: new THREE.MeshStandardMaterial({ color: '#B68C60', roughness: 0.7 }),
+      stairSteel: new THREE.MeshStandardMaterial({ color: '#2F3640', roughness: 0.45, metalness: 0.45 }),
+      ceilingPanel: new THREE.MeshStandardMaterial({ color: '#F2EFE9', roughness: 0.9 }),
       ceilingLight: new THREE.MeshStandardMaterial({
         color: '#FFFBEB',
-        emissive: '#FEF3C7',
-        emissiveIntensity: 0.85,
+        emissive: '#FDE68A',
+        emissiveIntensity: 0.95,
       }),
       elevatorMetal: new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.35, metalness: 0.65 }),
-      elevatorInterior: new THREE.MeshStandardMaterial({ color: '#E2D4C0', roughness: 0.7 }),
+      elevatorInterior: new THREE.MeshStandardMaterial({ color: '#DACAB4', roughness: 0.7 }),
     },
   };
 

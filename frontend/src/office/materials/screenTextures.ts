@@ -10,6 +10,12 @@ export type ScreenTheme =
   | 'video-edit'
   | 'real-estate'
   | 'presentation'
+  | 'profits-chart'
+  | 'pie-chart'
+  | 'arcade-screen'
+  | 'employee-month'
+  | 'certificate'
+  | 'dartboard'
   | 'code'
   | 'wall-art-1'
   | 'wall-art-2'
@@ -34,7 +40,7 @@ function createScreenCanvas(
 }
 
 /**
- * Generates cached procedural screen, whiteboard, directory, and wall-art textures.
+ * Generates cached procedural screen, whiteboard, directory, arcade, certificate, and wall-art textures.
  * Any operations or executive telemetry screen explicitly displays a SIMULATED DEMO banner.
  */
 export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
@@ -48,44 +54,274 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
       tex = createScreenCanvas((ctx, w, h) => {
         ctx.fillStyle = '#0F172A';
         ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#F59E0B';
+        ctx.fillStyle = '#D97706';
         ctx.fillRect(0, 0, w, 54);
-        ctx.fillStyle = '#0F172A';
-        ctx.font = '700 24px system-ui, sans-serif';
+        ctx.fillStyle = '#FFFBEB';
+        ctx.font = '800 23px system-ui, sans-serif';
         ctx.fillText('WILLOW HEADQUARTERS — DIRECTORY', 22, 36);
 
         const rows = [
           ['F3  EXECUTIVE', 'CEO Master Office · PA Suite · Exec Meeting · Lounge · Sky Terrace', '#FBBF24'],
           ['F2  OPERATIONS', '1. Research · 2. Dev · 3. Content · 4. Marketing · 5. Admin', '#38BDF8'],
           ['F2  COMMAND', '6. Agent Ops & Monitoring · 7. Future Expansion · Break Hub', '#34D399'],
-          ['F1  GROUND', 'Reception · Central Lobby · Cafeteria · Conference · Garden', '#FB923C'],
+          ['F1  GROUND', 'Reception · Central Lobby · Kitchen Cafe · Meetings · Game Lounge · Garden', '#FB923C'],
         ];
         rows.forEach(([floor, desc, col], idx) => {
           const y = 86 + idx * 56;
           ctx.fillStyle = col;
-          ctx.font = '700 18px system-ui, sans-serif';
+          ctx.font = '700 17px system-ui, sans-serif';
           ctx.fillText(floor, 24, y);
           ctx.fillStyle = '#E2E8F0';
-          ctx.font = '500 15px system-ui, sans-serif';
-          ctx.fillText(desc, 24, y + 22);
+          ctx.font = '500 13px system-ui, sans-serif';
+          ctx.fillText(desc, 24, y + 21);
           ctx.fillStyle = 'rgba(148,163,184,0.22)';
           ctx.fillRect(24, y + 34, w - 48, 1);
         });
       });
       break;
 
+    case 'profits-chart':
+      // Inspired directly by Screenshot_01 ("INCREASE COMPANY PROFITS" conference board!)
+      tex = createScreenCanvas((ctx, w, h) => {
+        ctx.fillStyle = '#F6F4EF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#3B4252';
+        ctx.font = '800 22px system-ui, sans-serif';
+        ctx.fillText('WILLOW HQ — AGENT OUTPUT & GROWTH', 38, 44);
+        ctx.fillStyle = '#B94A48';
+        ctx.fillRect(26, 64, 72, 18);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '700 11px system-ui, sans-serif';
+        ctx.fillText('THROUGHPUT', 30, 77);
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillRect(26, 90, 175, 7);
+        ctx.fillStyle = '#4B77A9';
+        ctx.fillRect(26, 108, 66, 18);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText('TASKS', 40, 121);
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillRect(26, 134, 155, 7);
+
+        // Bar chart left
+        const bars = [
+          [42, 92, '#4B77A9'],
+          [72, 62, '#C86D51'],
+          [104, 118, '#B89B4D'],
+          [134, 134, '#C85A53'],
+          [166, 74, '#4E8098'],
+          [194, 124, '#8A9B68'],
+        ] as const;
+        bars.forEach(([bx, bh, col]) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(bx, 286 - bh, 20, bh);
+        });
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(30, 154);
+        ctx.lineTo(30, 288);
+        ctx.lineTo(234, 288);
+        ctx.stroke();
+
+        // Trend line chart right
+        ctx.beginPath();
+        ctx.moveTo(270, 124);
+        ctx.lineTo(270, 288);
+        ctx.lineTo(486, 288);
+        ctx.stroke();
+
+        // Red trend + blue dashed forecast
+        ctx.strokeStyle = '#C85A53';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(282, 134);
+        ctx.lineTo(318, 232);
+        ctx.lineTo(372, 224);
+        ctx.lineTo(426, 250);
+        ctx.lineTo(474, 272);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#3B82F6';
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(318, 228);
+        ctx.lineTo(376, 198);
+        ctx.lineTo(432, 178);
+        ctx.lineTo(476, 138);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+      break;
+
+    case 'pie-chart':
+      // Inspired directly by Screenshot_09 & Screenshot_11 colorful Synty presentation chart!
+      tex = createScreenCanvas((ctx, w, h) => {
+        ctx.fillStyle = '#5B5F97';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillRect(24, 24, 386, 272);
+
+        // Bar columns left
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(54, 118, 36, 148);
+        ctx.fillStyle = '#EAB308';
+        ctx.fillRect(108, 174, 36, 92);
+
+        // Pie chart right
+        ctx.fillStyle = '#EAB308';
+        ctx.beginPath();
+        ctx.moveTo(282, 162);
+        ctx.arc(282, 162, 92, Math.PI * 0.65, Math.PI * 1.9);
+        ctx.fill();
+        ctx.fillStyle = '#06B6D4';
+        ctx.beginPath();
+        ctx.moveTo(290, 166);
+        ctx.arc(290, 166, 92, -0.1, Math.PI * 0.65);
+        ctx.fill();
+
+        // Sidebar color swatches
+        const swatches = ['#38BDF8', '#EC4899', '#FACC15', '#A855F7', '#F97316'];
+        swatches.forEach((col, i) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(432 + (i % 2) * 32, 34 + Math.floor(i / 2) * 38, 24, 26);
+        });
+      });
+      break;
+
+    case 'arcade-screen':
+      // Retro glowing arcade game screen (Screenshot_05!)
+      tex = createScreenCanvas((ctx, w, h) => {
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, '#312E81');
+        grad.addColorStop(0.55, '#6D28D9');
+        grad.addColorStop(1, '#1E1B4B');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+        // Sunburst
+        ctx.fillStyle = '#F59E0B';
+        ctx.beginPath();
+        ctx.arc(256, 155, 68, 0, Math.PI * 2);
+        ctx.fill();
+        // Retro title
+        ctx.fillStyle = '#FEF08A';
+        ctx.font = '900 44px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('WILLOW ARCADE', 256, 118);
+        ctx.fillStyle = '#38BDF8';
+        ctx.font = '800 26px monospace';
+        ctx.fillText('PRESS START · 1P / 2P', 256, 250);
+        // Pixel terrain blocks
+        const blocks = ['#EC4899', '#22C55E', '#38BDF8', '#FACC15'];
+        for (let i = 0; i < 12; i += 1) {
+          ctx.fillStyle = blocks[i % blocks.length];
+          ctx.fillRect(22 + i * 40, 276, 32, 26);
+        }
+      });
+      break;
+
+    case 'employee-month':
+      // "EMPLOYEE OF THE MONTH" framed portrait wall (Screenshot_05!)
+      tex = createScreenCanvas((ctx, w, h) => {
+        ctx.fillStyle = '#E8E3D9';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#2A303C';
+        ctx.fillRect(36, 18, w - 72, 58);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '800 28px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('EMPLOYEE OF THE MONTH', w / 2, 56);
+
+        const portraits = ['#D97706', '#0D9488', '#6366F1', '#E11D48'];
+        portraits.forEach((col, i) => {
+          const px = 28 + i * 118;
+          ctx.fillStyle = '#1E293B';
+          ctx.fillRect(px, 102, 102, 152);
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillRect(px + 8, 110, 86, 136);
+          ctx.fillStyle = col;
+          ctx.fillRect(px + 16, 182, 70, 56);
+          ctx.fillStyle = '#EBC09E';
+          ctx.beginPath();
+          ctx.arc(px + 51, 154, 24, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(px + 28, 128, 46, 16);
+        });
+        ctx.fillStyle = '#64748B';
+        ctx.font = '700 14px system-ui, sans-serif';
+        ctx.fillText('WILLOW HEADQUARTERS HALL OF FAME', w / 2, 290);
+      });
+      break;
+
+    case 'certificate':
+      // Framed CEO degree / charter certificate (Screenshot_09!)
+      tex = createScreenCanvas((ctx, w, h) => {
+        ctx.fillStyle = '#F5F0E4';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#6B4C35';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(20, 20, w - 40, h - 40);
+        ctx.fillStyle = '#8B2E32';
+        ctx.beginPath();
+        ctx.arc(w / 2, 92, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(116, 154, 280, 14);
+        ctx.fillStyle = '#64748B';
+        ctx.fillRect(92, 188, 328, 10);
+        ctx.fillRect(130, 212, 252, 10);
+        // Gold wax seal bottom-left
+        ctx.fillStyle = '#D4AF37';
+        ctx.beginPath();
+        ctx.arc(110, 254, 26, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      break;
+
+    case 'dartboard':
+      // Classic low-poly office dartboard (Screenshot_11!)
+      tex = createScreenCanvas(
+        (ctx, w, h) => {
+          const cx = w / 2;
+          const cy = h / 2;
+          ctx.clearRect(0, 0, w, h);
+          const rings = [148, 134, 102, 88, 32, 14];
+          const colors = ['#1E242D', '#C84B4B', '#F3EFE6', '#3B7A57', '#C84B4B', '#1E242D'];
+          rings.forEach((r, idx) => {
+            ctx.fillStyle = colors[idx];
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          // Alternating pie wedges
+          for (let i = 0; i < 12; i += 1) {
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(30,36,45,0.45)' : 'rgba(245,240,228,0.35)';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.arc(cx, cy, 134, (i * Math.PI) / 6, ((i + 1) * Math.PI) / 6);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = '#C84B4B';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+          ctx.fill();
+        },
+        320,
+        320,
+      );
+      break;
+
     case 'ops-dashboard':
       tex = createScreenCanvas((ctx, w, h) => {
         ctx.fillStyle = '#0B1220';
         ctx.fillRect(0, 0, w, h);
-        // Truthful SIMULATED banner
         ctx.fillStyle = '#78350F';
         ctx.fillRect(0, 0, w, 40);
         ctx.fillStyle = '#FDE68A';
         ctx.font = '700 16px system-ui, sans-serif';
         ctx.fillText('AGENT OPERATIONS WALL — SIMULATED DEMO DISPLAY', 20, 26);
 
-        // Telemetry cards
         const cards = [
           ['REGISTERED AGENTS', 'READY (0 LIVE)', '#38BDF8'],
           ['HERMES ADAPTER', 'PHASE 3', '#A78BFA'],
@@ -105,7 +341,6 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
           ctx.fillText(val, x + 10, 112);
         });
 
-        // Demo bar chart
         ctx.fillStyle = '#1E293B';
         ctx.fillRect(18, 146, w - 36, 154);
         ctx.fillStyle = '#94A3B8';
@@ -136,7 +371,7 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
       tex = createScreenCanvas((ctx, w, h) => {
         ctx.fillStyle = '#141923';
         ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#D97706';
+        ctx.fillStyle = '#B45309';
         ctx.fillRect(0, 0, w, 42);
         ctx.fillStyle = '#FFFBEB';
         ctx.font = '700 18px system-ui, sans-serif';
@@ -182,7 +417,7 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
       tex = createScreenCanvas((ctx, w, h) => {
         ctx.fillStyle = '#F8FAFC';
         ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#10B981';
+        ctx.fillStyle = '#0F766E';
         ctx.fillRect(0, 0, w, 46);
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '700 20px system-ui, sans-serif';
@@ -195,9 +430,9 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
           ctx.fillStyle = '#0F172A';
           ctx.font = '700 13px system-ui, sans-serif';
           ctx.fillText(d, x + 26, 80);
-          ctx.fillStyle = i % 2 === 0 ? '#38BDF8' : '#F59E0B';
+          ctx.fillStyle = i % 2 === 0 ? '#0284C7' : '#D97706';
           ctx.fillRect(x + 8, 96 + (i % 3) * 32, 72, 42);
-          ctx.fillStyle = '#10B981';
+          ctx.fillStyle = '#0D9488';
           ctx.fillRect(x + 8, 198, 72, 36);
         });
       });
@@ -207,7 +442,7 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
       tex = createScreenCanvas((ctx, w, h) => {
         ctx.fillStyle = '#F8FAFC';
         ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#6366F1';
+        ctx.fillStyle = '#475569';
         ctx.fillRect(0, 0, w, 44);
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '700 19px system-ui, sans-serif';
@@ -231,7 +466,7 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
 
     case 'research':
       tex = createScreenCanvas((ctx, w, h) => {
-        ctx.fillStyle = '#C99B6B';
+        ctx.fillStyle = '#C49566';
         ctx.fillRect(0, 0, w, h);
         ctx.strokeStyle = '#6B4A2D';
         ctx.lineWidth = 14;
@@ -247,7 +482,7 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
         notes.forEach(([x, y, nw, nh, col]) => {
           ctx.fillStyle = col;
           ctx.fillRect(x, y, nw, nh);
-          ctx.fillStyle = '#EF4444';
+          ctx.fillStyle = '#C84B4B';
           ctx.beginPath();
           ctx.arc(x + nw / 2, y + 10, 6, 0, Math.PI * 2);
           ctx.fill();
@@ -263,15 +498,12 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
       tex = createScreenCanvas((ctx, w, h) => {
         ctx.fillStyle = '#18181B';
         ctx.fillRect(0, 0, w, h);
-        // Preview viewport
-        ctx.fillStyle = '#EC4899';
+        ctx.fillStyle = '#9D4E72';
         ctx.fillRect(24, 22, 290, 156);
         ctx.fillStyle = '#38BDF8';
         ctx.fillRect(44, 42, 250, 116);
-        // Inspector panel
         ctx.fillStyle = '#27272A';
         ctx.fillRect(330, 22, 158, 156);
-        // Timeline tracks
         ctx.fillStyle = '#27272A';
         ctx.fillRect(24, 196, 464, 102);
         const tracks = [
@@ -290,9 +522,9 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
 
     case 'real-estate':
       tex = createScreenCanvas((ctx, w, h) => {
-        ctx.fillStyle = '#FFFBEB';
+        ctx.fillStyle = '#FAF6EF';
         ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#EA580C';
+        ctx.fillStyle = '#B85D3B';
         ctx.fillRect(0, 0, w, 46);
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '700 18px system-ui, sans-serif';
@@ -301,14 +533,14 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
           const x = 18 + i * 162;
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(x, 66, 150, 228);
-          ctx.strokeStyle = '#FED7AA';
+          ctx.strokeStyle = '#E5D3C0';
           ctx.lineWidth = 3;
           ctx.strokeRect(x, 66, 150, 228);
           ctx.fillStyle = '#7DD3FC';
           ctx.fillRect(x + 10, 76, 130, 96);
-          ctx.fillStyle = '#4ADE80';
+          ctx.fillStyle = '#65A35B';
           ctx.fillRect(x + 10, 144, 130, 28);
-          ctx.fillStyle = '#F97316';
+          ctx.fillStyle = '#C87846';
           ctx.fillRect(x + 42, 108, 66, 44);
           ctx.fillStyle = '#334155';
           ctx.fillRect(x + 14, 192, 110, 10);
@@ -323,25 +555,23 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
       tex = createScreenCanvas((ctx, w, h) => {
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#0F766E';
+        ctx.fillStyle = '#2F5D62';
         ctx.fillRect(0, 0, w, 50);
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '700 20px system-ui, sans-serif';
         ctx.fillText('WILLOW HQ — STRATEGY REVIEW', 24, 33);
-        // Friendly pie & line diagram
         ctx.fillStyle = '#38BDF8';
         ctx.beginPath();
         ctx.arc(130, 185, 74, 0, Math.PI * 1.3);
         ctx.lineTo(130, 185);
         ctx.fill();
-        ctx.fillStyle = '#F59E0B';
+        ctx.fillStyle = '#D97706';
         ctx.beginPath();
         ctx.arc(130, 185, 74, Math.PI * 1.3, Math.PI * 2);
         ctx.lineTo(130, 185);
         ctx.fill();
-        // Bullet bars
         for (let i = 0; i < 4; i += 1) {
-          ctx.fillStyle = '#14B8A6';
+          ctx.fillStyle = '#2F7A78';
           ctx.fillRect(250, 106 + i * 44, 18, 18);
           ctx.fillStyle = '#334155';
           ctx.fillRect(280, 110 + i * 44, 180 - i * 16, 10);
@@ -351,9 +581,9 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
 
     case 'code':
       tex = createScreenCanvas((ctx, w, h) => {
-        ctx.fillStyle = '#0F172A';
+        ctx.fillStyle = '#121826';
         ctx.fillRect(0, 0, w, h);
-        const palette = ['#38BDF8', '#A78BFA', '#34D399', '#FBBF24', '#F472B6'];
+        const palette = ['#38BDF8', '#A78BFA', '#34D399', '#FBBF24', '#FB7185'];
         for (let line = 0; line < 14; line += 1) {
           const indent = (line % 4) * 18;
           ctx.fillStyle = palette[line % palette.length];
@@ -364,19 +594,19 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
 
     case 'wall-art-1':
       tex = createScreenCanvas((ctx, w, h) => {
-        ctx.fillStyle = '#FEF3C7';
+        ctx.fillStyle = '#F5EAD6';
         ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#F59E0B';
+        ctx.fillStyle = '#D9822B';
         ctx.beginPath();
         ctx.arc(165, 130, 82, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#0D9488';
+        ctx.fillStyle = '#38665E';
         ctx.beginPath();
         ctx.moveTo(0, h);
         ctx.lineTo(220, 130);
         ctx.lineTo(420, h);
         ctx.fill();
-        ctx.fillStyle = '#1E293B';
+        ctx.fillStyle = '#2B3544';
         ctx.beginPath();
         ctx.moveTo(220, h);
         ctx.lineTo(390, 95);
@@ -387,16 +617,15 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
 
     case 'wall-art-2':
       tex = createScreenCanvas((ctx, w, h) => {
-        ctx.fillStyle = '#ECFDF5';
+        ctx.fillStyle = '#EDF2EC';
         ctx.fillRect(0, 0, w, h);
-        // Stylized Willow tree graphic
-        ctx.fillStyle = '#78350F';
+        ctx.fillStyle = '#6E4A2E';
         ctx.fillRect(242, 165, 28, 135);
-        ctx.fillStyle = '#10B981';
+        ctx.fillStyle = '#4B8A5B';
         ctx.beginPath();
         ctx.arc(256, 128, 92, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#34D399';
+        ctx.fillStyle = '#6FA868';
         ctx.beginPath();
         ctx.arc(210, 148, 56, 0, Math.PI * 2);
         ctx.arc(306, 152, 54, 0, Math.PI * 2);
@@ -406,15 +635,15 @@ export function getScreenTexture(theme: ScreenTheme): THREE.CanvasTexture {
 
     case 'wall-art-3':
       tex = createScreenCanvas((ctx, w, h) => {
-        ctx.fillStyle = '#F1F5F9';
+        ctx.fillStyle = '#F3EFE8';
         ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#3B82F6';
+        ctx.fillStyle = '#3F6288';
         ctx.fillRect(36, 36, 180, 248);
-        ctx.fillStyle = '#F97316';
+        ctx.fillStyle = '#C86D44';
         ctx.beginPath();
         ctx.arc(340, 140, 90, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#0F172A';
+        ctx.fillStyle = '#232B38';
         ctx.fillRect(216, 210, 240, 46);
       });
       break;

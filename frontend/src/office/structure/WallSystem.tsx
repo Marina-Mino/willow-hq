@@ -6,6 +6,7 @@ import {
   type DoorFramePlacement,
   type WallSegment,
 } from '../blueprint';
+import { ExitSign } from '../furniture/PolygonProps';
 import { getHqMaterials } from '../materials/hqMaterials';
 
 interface WallSystemProps {
@@ -42,19 +43,15 @@ function StructuralWallSegment({
     const postCount = Math.max(2, Math.round(length / 2.8) + 1);
     return (
       <group position={pos} rotation={[0, rotY, 0]}>
-        {/* Glass safety panel */}
         <mesh position={[0, railH / 2 + 0.06, 0]} material={mats.walls.glassRailing}>
           <boxGeometry args={[length, railH - 0.12, 0.06]} />
         </mesh>
-        {/* Top wooden/bronze handrail */}
         <mesh position={[0, railH + 0.04, 0]} material={mats.walls.woodBaseboard} castShadow>
           <boxGeometry args={[length + 0.06, 0.07, 0.12]} />
         </mesh>
-        {/* Base curb */}
         <mesh position={[0, 0.06, 0]} material={mats.structure.slabEdge}>
           <boxGeometry args={[length, 0.12, 0.16]} />
         </mesh>
-        {/* Vertical stanchions */}
         {Array.from({ length: postCount }).map((_, idx) => {
           const x = -length / 2 + (length * idx) / (postCount - 1);
           return (
@@ -75,25 +72,40 @@ function StructuralWallSegment({
 
     return (
       <group position={pos} rotation={[0, rotY, 0]}>
-        {/* Lower architectural spandrel wall */}
+        {/* Lower architectural spandrel wall + warm wood interior baseboard */}
         <mesh position={[0, sillH / 2, 0]} material={mats.walls.exteriorFacade} castShadow receiveShadow>
           <boxGeometry args={[length, sillH, WALL_T]} />
         </mesh>
-        {/* Interior wood baseboard */}
         <mesh position={[0, 0.09, 0]} material={mats.walls.woodBaseboard}>
-          <boxGeometry args={[length, 0.18, WALL_T + 0.03]} />
+          <boxGeometry args={[length, 0.18, WALL_T + 0.035]} />
         </mesh>
         {/* Upper header fascia */}
         <mesh position={[0, h - headH / 2, 0]} material={mats.walls.exteriorFacade} castShadow>
           <boxGeometry args={[length, headH, WALL_T]} />
         </mesh>
-        {/* Horizontal sill & lintel frames */}
+        {/* Sill, mid-transom & lintel frames */}
         <mesh position={[0, sillH + 0.03, 0]} material={mullionMat}>
-          <boxGeometry args={[length, 0.07, WALL_T + 0.04]} />
+          <boxGeometry args={[length, 0.075, WALL_T + 0.05]} />
         </mesh>
         <mesh position={[0, h - headH - 0.03, 0]} material={mullionMat}>
-          <boxGeometry args={[length, 0.07, WALL_T + 0.04]} />
+          <boxGeometry args={[length, 0.075, WALL_T + 0.05]} />
         </mesh>
+        <mesh position={[0, sillH + glassH * 0.72, 0]} material={mullionMat}>
+          <boxGeometry args={[length, 0.045, WALL_T * 0.74]} />
+        </mesh>
+
+        {/* Styled Partially-Drawn Office Venetian Blinds at top of window (Screenshot_01 & Screenshot_09!) */}
+        {[0, 1, 2, 3].map((slat) => (
+          <mesh
+            key={slat}
+            position={[0, h - headH - 0.14 - slat * 0.11, 0]}
+            rotation={[0.32, 0, 0]}
+            material={mats.walls.blindSlat}
+          >
+            <boxGeometry args={[Math.max(0.1, length - 0.12), 0.016, 0.07]} />
+          </mesh>
+        ))}
+
         {/* Panoramic daylight glass pane */}
         <mesh position={[0, sillH + glassH / 2, 0]} material={mats.walls.glassExterior}>
           <boxGeometry args={[Math.max(0.1, length - 0.08), glassH, 0.05]} />
@@ -103,7 +115,7 @@ function StructuralWallSegment({
           const x = -length / 2 + (length * idx) / (mullionCount - 1);
           return (
             <mesh key={idx} position={[x, sillH + glassH / 2, 0]} material={mullionMat}>
-              <boxGeometry args={[0.08, glassH, WALL_T * 0.72]} />
+              <boxGeometry args={[0.085, glassH, WALL_T * 0.76]} />
             </mesh>
           );
         })}
@@ -112,14 +124,13 @@ function StructuralWallSegment({
   }
 
   if (wall.kind === 'glass-partition') {
-    const lowerWoodH = 0.92;
+    const lowerWoodH = 0.88;
     const topRailH = 0.14;
     const glassH = Math.max(1.0, h - lowerWoodH - topRailH);
     const frameCount = Math.max(2, Math.floor(length / 2.2) + 1);
 
     return (
       <group position={pos} rotation={[0, rotY, 0]}>
-        {/* Cozy wood lower partition panel inspired by reference images */}
         <mesh
           position={[0, lowerWoodH / 2, 0]}
           material={mats.walls.woodPartitionLower}
@@ -128,24 +139,29 @@ function StructuralWallSegment({
         >
           <boxGeometry args={[length, lowerWoodH, WALL_T * 0.72]} />
         </mesh>
-        {/* Horizontal dark frame rail above wood panel */}
-        <mesh position={[0, lowerWoodH + 0.03, 0]} material={mullionMat}>
-          <boxGeometry args={[length, 0.06, WALL_T * 0.85]} />
+        {/* Warm baseboard trim */}
+        <mesh position={[0, 0.08, 0]} material={mats.walls.woodBaseboard}>
+          <boxGeometry args={[length, 0.16, WALL_T * 0.84]} />
         </mesh>
-        {/* Clear glass upper partition */}
+        <mesh position={[0, lowerWoodH + 0.03, 0]} material={mullionMat}>
+          <boxGeometry args={[length, 0.065, WALL_T * 0.86]} />
+        </mesh>
+        {/* Subtle frosted architectural privacy band across mid-glass */}
+        <mesh position={[0, lowerWoodH + glassH * 0.45, 0]}>
+          <boxGeometry args={[Math.max(0.1, length - 0.08), 0.24, 0.045]} />
+          <meshStandardMaterial color="#E2EDF5" transparent opacity={0.35} roughness={0.5} />
+        </mesh>
         <mesh position={[0, lowerWoodH + glassH / 2, 0]} material={mats.walls.glassInterior}>
           <boxGeometry args={[Math.max(0.1, length - 0.06), glassH, 0.04]} />
         </mesh>
-        {/* Top dark frame beam */}
         <mesh position={[0, h - topRailH / 2, 0]} material={mullionMat}>
-          <boxGeometry args={[length, topRailH, WALL_T * 0.85]} />
+          <boxGeometry args={[length, topRailH, WALL_T * 0.86]} />
         </mesh>
-        {/* Vertical partition mullions */}
         {Array.from({ length: frameCount }).map((_, idx) => {
           const x = -length / 2 + (length * idx) / (frameCount - 1);
           return (
             <mesh key={idx} position={[x, h / 2, 0]} material={mullionMat}>
-              <boxGeometry args={[0.07, h, WALL_T * 0.84]} />
+              <boxGeometry args={[0.075, h, WALL_T * 0.86]} />
             </mesh>
           );
         })}
@@ -153,7 +169,7 @@ function StructuralWallSegment({
     );
   }
 
-  // Solid interior or exterior wall with warm wood baseboard
+  // Solid interior or exterior wall with warm wood baseboard + subtle upper crown trim
   const wallMat =
     wall.kind === 'exterior-solid'
       ? mats.walls.exteriorFacade
@@ -167,7 +183,10 @@ function StructuralWallSegment({
         <boxGeometry args={[length, h, WALL_T]} />
       </mesh>
       <mesh position={[0, 0.09, 0]} material={mats.walls.woodBaseboard}>
-        <boxGeometry args={[length, 0.18, WALL_T + 0.03]} />
+        <boxGeometry args={[length, 0.18, WALL_T + 0.035]} />
+      </mesh>
+      <mesh position={[0, h - 0.06, 0]} material={mullionMat}>
+        <boxGeometry args={[length, 0.12, WALL_T + 0.025]} />
       </mesh>
     </group>
   );
@@ -196,30 +215,37 @@ function DoorwayFrame({
 
   return (
     <group position={pos} rotation={[0, rotY, 0]}>
-      {/* Left & Right Door Jambs */}
       <mesh position={[-door.width / 2 + 0.05, DOOR_H / 2, 0]} material={frameMat} castShadow>
-        <boxGeometry args={[0.1, DOOR_H, WALL_T + 0.04]} />
+        <boxGeometry args={[0.1, DOOR_H, WALL_T + 0.05]} />
       </mesh>
       <mesh position={[door.width / 2 - 0.05, DOOR_H / 2, 0]} material={frameMat} castShadow>
-        <boxGeometry args={[0.1, DOOR_H, WALL_T + 0.04]} />
+        <boxGeometry args={[0.1, DOOR_H, WALL_T + 0.05]} />
       </mesh>
-      {/* Door Header Beam */}
       <mesh position={[0, DOOR_H + 0.05, 0]} material={frameMat} castShadow>
-        <boxGeometry args={[door.width, 0.1, WALL_T + 0.05]} />
+        <boxGeometry args={[door.width, 0.1, WALL_T + 0.06]} />
       </mesh>
-      {/* Transom above door */}
       <mesh
         position={[0, DOOR_H + 0.1 + transomH / 2, 0]}
         material={isGlassDoor ? mats.walls.glassExterior : mats.walls.plaster}
       >
         <boxGeometry args={[door.width, Math.max(0.1, transomH - 0.1), isGlassDoor ? 0.06 : WALL_T]} />
       </mesh>
-      {/* Subtle threshold strip on floor */}
       <mesh position={[0, 0.015, 0]} material={mats.structure.slabEdge}>
         <boxGeometry args={[door.width - 0.16, 0.03, WALL_T + 0.08]} />
       </mesh>
 
-      {/* Inviting propped-open glass double door leaves for exterior/department glass doors */}
+      {/* Glowing Green EXIT Sign over Exterior Doors (Screenshot_05!) */}
+      {door.isExterior && <ExitSign position={[0, DOOR_H + 0.24, 0]} />}
+
+      {/* Keycard Badge Reader beside interior office doors (Screenshot_05!) */}
+      {!door.isExterior && (
+        <mesh position={[door.width / 2 + 0.12, 1.28, WALL_T / 2 + 0.02]}>
+          <boxGeometry args={[0.08, 0.14, 0.03]} />
+          <meshStandardMaterial color="#1E242D" roughness={0.4} />
+        </mesh>
+      )}
+
+      {/* Inviting propped-open glass double door leaves */}
       {isGlassDoor && (
         <>
           <group position={[-door.width / 2 + 0.1, 0, 0]} rotation={[0, -0.78, 0]}>
@@ -241,14 +267,14 @@ function DoorwayFrame({
         </>
       )}
 
-      {/* Single wood door leaf gently ajar for restrooms/storage/small meeting rooms */}
+      {/* Single paneled wood door leaf gently ajar */}
       {!isGlassDoor && door.kind === 'single' && (
         <group position={[-door.width / 2 + 0.1, 0, 0]} rotation={[0, -0.65, 0]}>
           <mesh position={[0.48, DOOR_H / 2 - 0.06, 0]} material={mats.walls.doorWood} castShadow>
             <boxGeometry args={[0.92, DOOR_H - 0.12, 0.06]} />
           </mesh>
-          <mesh position={[0.84, 1.05, 0.05]} material={mats.structure.elevatorMetal}>
-            <sphereGeometry args={[0.04, 8, 8]} />
+          <mesh position={[0.82, 1.04, 0.05]} material={mats.structure.elevatorMetal}>
+            <boxGeometry args={[0.14, 0.03, 0.05]} />
           </mesh>
         </group>
       )}
@@ -257,8 +283,8 @@ function DoorwayFrame({
 }
 
 /**
- * Renders all deduplicated walls, sunlit windows, glass department partitions,
- * Sky Terrace railings, and door frames for a given floor.
+ * Renders all deduplicated walls, sunlit windows with Venetian blinds, frosted glass
+ * department partitions, EXIT signs, badge readers, Sky Terrace railings, and door frames.
  */
 export function WallSystem({ floor, isCutawayTop }: WallSystemProps) {
   const { walls, doors } = useMemo(() => getFloorStructure(floor), [floor]);

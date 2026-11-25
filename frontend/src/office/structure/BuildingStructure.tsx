@@ -183,15 +183,15 @@ export function BuildingStructure({
 
   return (
     <group>
-      {/* Sky & warm natural daylight */}
-      <color attach="background" args={['#9BD8FA']} />
-      <fog attach="fog" args={['#9BD8FA', 75, 165]} />
-      <ambientLight intensity={0.68} color="#FFF8EE" />
-      <hemisphereLight args={['#E0F2FE', '#9C9688', 0.58]} />
+      {/* Warm sunlit sky & crisp Synty directional contrast */}
+      <color attach="background" args={['#97D2F5']} />
+      <fog attach="fog" args={['#97D2F5', 78, 170]} />
+      <ambientLight intensity={0.56} color="#FFF3E0" />
+      <hemisphereLight args={['#DDEFFA', '#8F8474', 0.56]} />
       <directionalLight
-        position={[32, 46, 34]}
-        intensity={1.2}
-        color="#FFF4E0"
+        position={[32, 44, 34]}
+        intensity={1.38}
+        color="#FFEDD4"
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-45}
@@ -200,11 +200,13 @@ export function BuildingStructure({
         shadow-camera-bottom={-38}
         shadow-bias={-0.0004}
       />
+      {/* Subtle cool bounce fill light so shaded facets stay legible and cozy */}
+      <directionalLight position={[-28, 22, -26]} intensity={0.28} color="#C7E2FA" />
 
       {/* Landscaped surrounding lawn */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[4, -0.22, 2]} receiveShadow>
         <planeGeometry args={[140, 120]} />
-        <meshStandardMaterial color="#7EC45C" roughness={0.95} />
+        <meshStandardMaterial color="#6DA853" roughness={0.95} />
       </mesh>
 
       {/* Main Entrance Walkway & Architectural Canopy on South Facade (Z = +15) */}
@@ -290,18 +292,52 @@ export function BuildingStructure({
               </group>
             )}
 
-            {/* Architectural Exterior Slab Fascia Band */}
+            {/* Architectural Exterior Slab Fascia Bands (All 4 Facades) */}
             <mesh position={[0, -0.14, 15.22]} material={mats.walls.woodBaseboard}>
-              <boxGeometry args={[BUILDING_CONFIG.width + 0.6, 0.32, 0.08]} />
+              <boxGeometry args={[BUILDING_CONFIG.width + 0.6, 0.34, 0.1]} />
+            </mesh>
+            <mesh position={[0, -0.14, -15.22]} material={mats.walls.woodBaseboard}>
+              <boxGeometry args={[BUILDING_CONFIG.width + 0.6, 0.34, 0.1]} />
             </mesh>
             <mesh position={[22.22, -0.14, 0]} material={mats.walls.woodBaseboard}>
-              <boxGeometry args={[0.08, 0.32, BUILDING_CONFIG.depth + 0.6]} />
+              <boxGeometry args={[0.1, 0.34, BUILDING_CONFIG.depth + 0.6]} />
             </mesh>
+            <mesh position={[-22.22, -0.14, 0]} material={mats.walls.woodBaseboard}>
+              <boxGeometry args={[0.1, 0.34, BUILDING_CONFIG.depth + 0.6]} />
+            </mesh>
+
+            {/* Modern Architectural Vertical Cedar Sun-Shade Louver Fins (South & East corners) */}
+            {[-21.2, -20.6, -20.0, 20.0, 20.6, 21.2].map((lx) => {
+              if (floor === 2 && lx < -12) return null;
+              const finH = isCutawayTop ? 3.3 : BUILDING_CONFIG.wallHeight - 0.15;
+              return (
+                <mesh
+                  key={`fin-s-${floor}-${lx}`}
+                  position={[lx, finH / 2 + 0.05, 15.16]}
+                  material={mats.walls.woodPartitionLower}
+                  castShadow
+                >
+                  <boxGeometry args={[0.1, finH, 0.24]} />
+                </mesh>
+              );
+            })}
+            {[-14.2, -13.6, 13.6, 14.2].map((lz) => {
+              const finH = isCutawayTop ? 3.3 : BUILDING_CONFIG.wallHeight - 0.15;
+              return (
+                <mesh
+                  key={`fin-e-${floor}-${lz}`}
+                  position={[22.16, finH / 2 + 0.05, lz]}
+                  material={mats.walls.woodPartitionLower}
+                  castShadow
+                >
+                  <boxGeometry args={[0.24, finH, 0.1]} />
+                </mesh>
+              );
+            })}
 
             {/* Exterior Structural Columns */}
             {[-21.85, -11, 0, 11, 21.85].map((cx) =>
               [-14.85, 14.85].map((cz) => {
-                // Skip columns on Floor 3 open Sky Terrace corner
                 if (floor === 2 && cx < -12 && cz > 2) return null;
                 return (
                   <mesh
@@ -311,7 +347,7 @@ export function BuildingStructure({
                     castShadow
                   >
                     <boxGeometry
-                      args={[0.34, isCutawayTop ? 3.45 : BUILDING_CONFIG.wallHeight, 0.34]}
+                      args={[0.36, isCutawayTop ? 3.45 : BUILDING_CONFIG.wallHeight, 0.36]}
                     />
                   </mesh>
                 );
@@ -374,14 +410,12 @@ export function BuildingStructure({
       {/* Working Animated 3-Storey Panoramic Glass Elevator */}
       <GlassElevator maxVisibleFloor={maxVisibleFloor} />
 
-      {/* Modern Rooftop Deck & Central Glass Atrium Skylight (visible in All Floors exterior view) */}
+      {/* Modern Rooftop Deck, Glass Atrium Skylight, HVAC & Solar Array (All Floors exterior view) */}
       <group position={[0, getFloorY(2) + BUILDING_CONFIG.floorHeight - 0.14, 0]} visible={showRoof}>
         {/* Main Roof Overhang (leaves SW Sky Terrace open-air!) */}
-        {/* North half roof (full 44m width, Z: -15.4 to +2.2) */}
         <mesh position={[0, 0.1, -6.6]} material={mats.structure.roofDeck} castShadow receiveShadow>
           <boxGeometry args={[BUILDING_CONFIG.width + 1.2, 0.34, 17.6]} />
         </mesh>
-        {/* South-East roof over Executive Lounge & CEO Suite (X: -12.2 to +22.6, Z: +2.2 to +15.6) */}
         <mesh position={[5.2, 0.1, 8.9]} material={mats.structure.roofDeck} castShadow receiveShadow>
           <boxGeometry args={[34.8, 0.34, 13.4]} />
         </mesh>
@@ -394,6 +428,9 @@ export function BuildingStructure({
         </mesh>
         <mesh position={[22.5, 0.32, 0.1]} material={mats.structure.columnDark}>
           <boxGeometry args={[0.25, 0.3, BUILDING_CONFIG.depth + 1.4]} />
+        </mesh>
+        <mesh position={[-22.5, 0.32, -6.6]} material={mats.structure.columnDark}>
+          <boxGeometry args={[0.25, 0.3, 17.6]} />
         </mesh>
         {/* Central Glass Skylight Atrium with architectural framing ribs */}
         <group position={[1.5, 0.42, -7.5]}>
@@ -413,6 +450,36 @@ export function BuildingStructure({
           {[-4, -2, 0, 2, 4].map((rx) => (
             <mesh key={rx} position={[rx, 0.16, 0]} material={mats.structure.columnDark}>
               <boxGeometry args={[0.12, 0.08, 7.6]} />
+            </mesh>
+          ))}
+        </group>
+
+        {/* Clean Modern Rooftop Solar Panel Array (East roof bay) */}
+        {[12.5, 16.5].map((sx) =>
+          [5.5, 10.2].map((sz) => (
+            <group key={`solar-${sx}-${sz}`} position={[sx, 0.46, sz]} rotation={[0.22, 0, 0]}>
+              <mesh castShadow>
+                <boxGeometry args={[3.2, 0.08, 2.2]} />
+                <meshStandardMaterial color="#1E3A5F" roughness={0.22} metalness={0.55} flatShading />
+              </mesh>
+              <mesh position={[0, -0.14, 0]}>
+                <boxGeometry args={[2.8, 0.22, 0.16]} />
+                <meshStandardMaterial color="#475569" flatShading />
+              </mesh>
+            </group>
+          )),
+        )}
+
+        {/* Rooftop HVAC Mechanical Housing (North-West corner) */}
+        <group position={[-15.5, 0.28, -9.5]}>
+          <mesh position={[0, 0.55, 0]} castShadow>
+            <boxGeometry args={[4.4, 1.1, 2.6]} />
+            <meshStandardMaterial color="#94A3B8" roughness={0.62} flatShading />
+          </mesh>
+          {[-1.1, 1.1].map((fx, i) => (
+            <mesh key={i} position={[fx, 1.14, 0]}>
+              <cylinderGeometry args={[0.68, 0.72, 0.12, 8]} />
+              <meshStandardMaterial color="#334155" roughness={0.5} flatShading />
             </mesh>
           ))}
         </group>
