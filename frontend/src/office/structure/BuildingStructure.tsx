@@ -223,7 +223,7 @@ export const BuildingStructure = memo(function BuildingStructure({
         const shaftMaxX = VERTICAL_CORE.elevator.maxX; // +2
 
             const renderFullInterior =
-              activeFloorView === 'all' ? floor === 0 : floor === activeFloorView;
+              activeFloorView === 'all' ? true : floor === activeFloorView;
 
             return (
               <group key={floor} position={[0, y, 0]}>
@@ -376,8 +376,12 @@ export const BuildingStructure = memo(function BuildingStructure({
       <GardenArea />
 
       {/* Walkable 18-step Switchback Staircases connecting F1->F2 and F2->F3 */}
-      {maxVisibleFloor >= 0 && <SwitchbackStaircase baseY={getFloorY(0)} />}
-      {maxVisibleFloor >= 1 && <SwitchbackStaircase baseY={getFloorY(1)} />}
+      {maxVisibleFloor >= 0 && (
+        <SwitchbackStaircase baseY={getFloorY(0)} showUpperGuardrail={false} />
+      )}
+      {maxVisibleFloor >= 1 && (
+        <SwitchbackStaircase baseY={getFloorY(1)} showUpperGuardrail />
+      )}
 
       {/* Working Animated 3-Storey Panoramic Glass Elevator */}
       <GlassElevator maxVisibleFloor={maxVisibleFloor} />

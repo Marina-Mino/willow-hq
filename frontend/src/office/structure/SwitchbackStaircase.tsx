@@ -5,6 +5,8 @@ import { getHqMaterials } from '../materials/hqMaterials';
 interface SwitchbackStaircaseProps {
   /** Base floor elevation in meters (0 for F1->F2, 4.5 for F2->F3). */
   baseY: number;
+  /** Render a safety glass guardrail across the West drop-off at the top landing (only for topmost floor). */
+  showUpperGuardrail?: boolean;
 }
 
 const STEPS_PER_FLIGHT = 9;
@@ -20,7 +22,10 @@ const RUN_LEN = 4.0; // Z from -9.0 to -13.0
  * - Mid-landing (X: -5.8..-1.2, Z: -14.8..-13.0): flat at baseY + 2.25
  * - Flight 2 (East, X: -3.35..-1.25): ascends North->South (Z: -13 -> -9) from baseY + 2.25 to baseY + 4.5
  */
-export const SwitchbackStaircase = memo(function SwitchbackStaircase({ baseY }: SwitchbackStaircaseProps) {
+export const SwitchbackStaircase = memo(function SwitchbackStaircase({
+  baseY,
+  showUpperGuardrail = true,
+}: SwitchbackStaircaseProps) {
   const mats = getHqMaterials();
   const core = VERTICAL_CORE.stairs;
   const centerX = (core.minX + core.maxX) / 2; // -3.5
@@ -153,19 +158,23 @@ export const SwitchbackStaircase = memo(function SwitchbackStaircase({ baseY }: 
         <boxGeometry args={[0.1, 0.07, stringerLen + 0.1]} />
       </mesh>
 
-      {/* Upper Floor Landing Safety Glass Railing along the West stair drop-off */}
-      <mesh
-        position={[-4.7, BUILDING_CONFIG.floorHeight + 0.52, -9.05]}
-        material={mats.walls.glassRailing}
-      >
-        <boxGeometry args={[2.2, 1.0, 0.05]} />
-      </mesh>
-      <mesh
-        position={[-4.7, BUILDING_CONFIG.floorHeight + 1.04, -9.05]}
-        material={mats.walls.woodBaseboard}
-      >
-        <boxGeometry args={[2.25, 0.07, 0.1]} />
-      </mesh>
+      {/* Upper Floor Landing Safety Glass Railing along the West stair drop-off (topmost Floor 3 only!) */}
+      {showUpperGuardrail && (
+        <>
+          <mesh
+            position={[-4.7, BUILDING_CONFIG.floorHeight + 0.52, -9.05]}
+            material={mats.walls.glassRailing}
+          >
+            <boxGeometry args={[2.2, 1.0, 0.05]} />
+          </mesh>
+          <mesh
+            position={[-4.7, BUILDING_CONFIG.floorHeight + 1.04, -9.05]}
+            material={mats.walls.woodBaseboard}
+          >
+            <boxGeometry args={[2.25, 0.07, 0.1]} />
+          </mesh>
+        </>
+      )}
     </group>
   );
 });

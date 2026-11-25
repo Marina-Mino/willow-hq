@@ -534,11 +534,14 @@ export const GoldenSunsetAtmosphere = memo(function GoldenSunsetAtmosphere({
           {/* Subtle cool twilight rim fill from NW for rich warm/cool cinematic shadow contrast */}
           <directionalLight position={[-32, 16, -28]} intensity={0.22} color="#90B0E6" />
 
-          {/* Piercing Volumetric Window Sunbeams & Floor Sun-Pools on active visible floor */}
-          <FloorGoldenSunbeams
-            floor={activeFloorView === 'all' ? 0 : activeFloorView}
-            showMotes
-          />
+          {/* Piercing Volumetric Window Sunbeams & Floor Sun-Pools (all floors in All view, active floor in cutaway) */}
+          {activeFloorView === 'all' ? (
+            ([0, 1, 2] as const).map((floor) => (
+              <FloorGoldenSunbeams key={floor} floor={floor} showMotes={floor === 0} />
+            ))
+          ) : (
+            <FloorGoldenSunbeams floor={activeFloorView} showMotes />
+          )}
         </>
       ) : (
         <>
