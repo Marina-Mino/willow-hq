@@ -27,6 +27,7 @@ from app.adapters.base import (
     ProgressCallback,
     TaskExecutionResult,
 )
+from app.config import BACKEND_ROOT
 from app.models import DepartmentId, Task
 
 logger = logging.getLogger(__name__)
@@ -112,6 +113,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 async def _main() -> None:
+    load_dotenv(BACKEND_ROOT / ".env")
     load_dotenv()
     logging.basicConfig(
         level=logging.INFO,

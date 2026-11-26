@@ -676,3 +676,164 @@ async def test_live_health_monitor_background_loop_and_task_cancel(tmp_path: Pat
             assert after_timeout["status"] == "offline"
             assert after_timeout["connectionState"] == "disconnected"
 
+
+@pytest.mark.asyncio
+async def test_all_four_llm_providers_http_contracts_and_worker_e2e(tmp_path: Path) -> None:
+    """Verify exact REST payloads, headers, response parsing, and error handling for Gemini, OpenAI, Claude & OpenRouter."""
+    import json
+    from app.adapters.llm_worker import LLMAgentWorker
+
+    seen_requests: list[tuple[str, str, dict[str, str], dict[str, object]]] = []
+
+    def _mock_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        headers = {k.lower(): v for k, v in request.headers.items()}
+        seen_requests.append((request.method, str(request.url), headers, body))
+
+        url = str(request.url)
+        if "generativelanguage.googleapis.com" in url:
+            assert headers["x-goog-api-key"] == "gem-secret-test"
+            assert "gem-secret-test" not in url  # Never pass key in URL!
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {"text": "# Austin Research Brief\nStrong Q4 demand in multifamily."}
+                                ]
+                            }
+                        }
+                    ],
+                    "usageMetadata": {"totalTokenCount": 42},
+                },
+            )
+        if "api.openai.com" in url:
+            assert headers["authorization"] == "Bearer oai-secret-test"
+            return httpx.Response(
+                200,
+                json={
+                    "model": "gpt-4o-mini",
+                    "choices": [{"message": {"content": "Campaign headlines ready for review."}}],
+                    "usage": {"total_tokens": 31},
+                },
+            )
+        if "api.anthropic.com" in url:
+            assert headers["x-api-key"] == "ant-secret-test"
+            assert headers["anthropic-version"] == "2023-06-01"
+            return httpx.Response(
+                200,
+                json={
+                    "model": "claude-sonnet-4-20250514",
+                    "content": [{"type": "text", "text": "Refactored FastAPI router cleanly."}],
+                    "usage": {"input_tokens": 20, "output_tokens": 15},
+                },
+            )
+        if "openrouter.ai" in url:
+            assert headers["authorization"] == "Bearer or-secret-test"
+            assert headers["x-title"] == "Willow Headquarters AI Office"
+            return httpx.Response(
+                429,
+                json={"error": {"message": "Rate limit exceeded for model"}},
+            )
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    mock_transport = httpx.MockTransport(_mock_handler)
+
+    # 1. Verify Gemini, OpenAI, and Anthropic provider responses directly
+    gemini = create_provider("gemini", api_key="gem-secret-test", transport=mock_transport)
+    gem_res = await gemini.generate("sys", "user")
+    assert gem_res.provider == "gemini"
+    assert "Austin Research Brief" in gem_res.text
+    assert gem_res.usage["totalTokenCount"] == 42
+
+    openai_p = create_provider("chatgpt", api_key="oai-secret-test", transport=mock_transport)
+    oai_res = await openai_p.generate("sys", "user")
+    assert oai_res.provider == "openai"
+    assert "Campaign headlines" in oai_res.text
+
+    claude = create_provider("claude", api_key="ant-secret-test", transport=mock_transport)
+    ant_res = await claude.generate("sys", "user")
+    assert ant_res.provider == "anthropic"
+    assert "Refactored FastAPI router" in ant_res.text
+
+    # 2. Verify OpenRouter failure formats a concise, secret-free error message
+    openrouter = create_provider("openrouter", api_key="or-secret-test", transport=mock_transport)
+    with pytest.raises(RuntimeError, match="Rate limit exceeded for model") as exc_info:
+        await openrouter.generate("sys", "user")
+    assert "or-secret-test" not in str(exc_info.value)
+
+    # 3. Full E2E LLMAgentWorker execution against real FastAPI backend (success + error!)
+    app = create_app(_make_settings(tmp_path), start_health_monitor=False)
+    async with app.router.lifespan_context(app):
+        asgi_transport = httpx.ASGITransport(app=app)
+        async with WillowBackendClient(base_url="http://test", transport=asgi_transport) as bclient:
+            worker = LLMAgentWorker(
+                AdapterConfig(
+                    agent_id="gemini-nova-01",
+                    display_name="Nova Gemini Researcher",
+                    role="Research Analyst",
+                    department_id="research",
+                    model_provider="gemini",
+                    model_id="gemini-2.5-flash",
+                    capabilities=["research"],
+                ),
+                gemini,
+                client=bclient,
+            )
+            reg = await worker.register()
+            assert reg.workstation_id == "ws-research-01"
+
+            async with httpx.AsyncClient(transport=asgi_transport, base_url="http://test") as api:
+                created = (
+                    await api.post(
+                        "/api/tasks",
+                        json={
+                            "title": "Summarize Austin market",
+                            "departmentId": "research",
+                        },
+                    )
+                ).json()
+
+                done = await worker.run_once()
+                assert done is not None
+                assert done.id == created["id"]
+                assert done.status == "completed"
+                assert done.output_summary == "Austin Research Brief"
+                assert "Strong Q4 demand" in (done.output_detail or "")
+                assert done.metadata["provider"] == "gemini"
+
+                # Now verify failing provider transitions task -> failed and agent -> error safely
+                err_worker = LLMAgentWorker(
+                    AdapterConfig(
+                        agent_id="openrouter-bot-01",
+                        display_name="OpenRouter Content Bot",
+                        role="Content Specialist",
+                        department_id="content",
+                        model_provider="openrouter",
+                        model_id="google/gemini-2.5-flash",
+                        capabilities=["content"],
+                    ),
+                    openrouter,
+                    client=bclient,
+                )
+                await err_worker.register()
+                t2 = (
+                    await api.post(
+                        "/api/tasks",
+                        json={"title": "Draft TikTok script", "departmentId": "content"},
+                    )
+                ).json()
+
+                failed = await err_worker.run_once()
+                assert failed is not None
+                assert failed.id == t2["id"]
+                assert failed.status == "failed"
+                assert "Rate limit exceeded" in (failed.error_message or "")
+                assert "or-secret-test" not in (failed.error_message or "")
+
+                agent_err = (await api.get("/api/agents/openrouter-bot-01")).json()
+                assert agent_err["status"] == "error"
+
+

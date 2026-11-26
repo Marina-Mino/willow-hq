@@ -77,6 +77,12 @@ All API keys (`GOOGLE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUT
 # Local verification worker (no external LLM key required)
 python -m app.adapters.simulated_worker --department research --name "Willow Demo Worker"
 
+# Test HealthMonitor stale-heartbeat detection (skips graceful disconnect on Ctrl+C)
+python -m app.adapters.simulated_worker --department development --name "Clara Dev Bot" --no-graceful-disconnect
+
+# Preflight smoke-test your chosen AI provider key + backend connectivity
+python -m app.adapters.llm_worker --provider gemini --smoke-test
+
 # Modular AI employees (Gemini / ChatGPT / Claude / OpenRouter)
 python -m app.adapters.llm_worker --provider gemini --department research --name "Nova Researcher"
 python -m app.adapters.llm_worker --provider openai --department marketing --name "Atlas Marketer"
