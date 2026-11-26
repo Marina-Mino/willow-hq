@@ -8,6 +8,7 @@ import {
   getLiveSimState,
   stepOfficeSimulation,
 } from '../simulation/officeSimulation';
+import { sfxEngine } from '../simulation/sfxEngine';
 import {
   type CharacterAnimation,
   type CharacterEmote,
@@ -50,6 +51,7 @@ interface DiscreteVisualSnapshot {
  * Per-agent live animated wrapper:
  * - Updates world position & facing rotation smoothly every frame via Three.js ref (zero React re-renders!)
  * - Only triggers lightweight React state updates when discrete animation/floor/activity changes.
+ * - Plays cozy distance-attenuated mechanical keyboard typing sounds whenever a character is working/typing!
  */
 const LiveSimulatedAgent = memo(function LiveSimulatedAgent({
   agent,
@@ -85,6 +87,8 @@ const LiveSimulatedAgent = memo(function LiveSimulatedAgent({
   );
 
   const transformGroupRef = useRef<THREE.Group>(null);
+  const typeTimerRef = useRef(0.35 + (index % 5) * 0.22);
+  const typeBurstRef = useRef(4 + (index % 4));
   const lastDiscreteRef = useRef<DiscreteVisualSnapshot>({
     floor: initialPose.floor,
     animation: initialPose.baseAnim,
@@ -96,7 +100,7 @@ const LiveSimulatedAgent = memo(function LiveSimulatedAgent({
 
   const [discrete, setDiscrete] = useState<DiscreteVisualSnapshot>(lastDiscreteRef.current);
 
-  useFrame(() => {
+  useFrame(({ camera }, delta) => {
     const live = getLiveSimState(agent.id);
     if (!live) return;
 
@@ -129,6 +133,35 @@ const LiveSimulatedAgent = memo(function LiveSimulatedAgent({
       };
       lastDiscreteRef.current = next;
       setDiscrete(next);
+    }
+
+    // Play realistic rhythmic keyboard typing clicks when this character is working/typing nearby!
+    const currentAnim = previewOverride ?? live.animation;
+    const audibleOnFloor =
+      activeFloorView === 'all' ? live.floor <= maxVisibleFloor : live.floor === activeFloorView;
+    if (audibleOnFloor && currentAnim === 'typing') {
+      const dt = Math.min(delta, 0.08);
+      typeTimerRef.current -= dt;
+      if (typeTimerRef.current <= 0) {
+        const dist = Math.hypot(
+          camera.position.x - live.position[0],
+          camera.position.y - (live.position[1] + 1.0),
+          camera.position.z - live.position[2],
+        );
+        if (dist < 26) {
+          const proximity = Math.max(0, 1 - dist / 26);
+          const gainScale = 0.22 + 0.78 * proximity * proximity;
+          sfxEngine.playAmbientKeystroke(gainScale);
+        }
+        typeBurstRef.current -= 1;
+        if (typeBurstRef.current <= 0) {
+          // Natural short reading/thinking pause between typing bursts
+          typeBurstRef.current = 4 + Math.floor(Math.random() * 7);
+          typeTimerRef.current = 0.45 + Math.random() * 0.85;
+        } else {
+          typeTimerRef.current = 0.085 + Math.random() * 0.095;
+        }
+      }
     }
   });
 

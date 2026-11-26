@@ -64,6 +64,8 @@ interface OfficeState {
   lightingMood: LightingMood;
   ambientAudioEnabled: boolean;
   sfxEnabled: boolean;
+  sfxVolume: number;
+  ambientVolume: number;
   animationOverrides: Record<string, CharacterAnimation | null>;
 
   // Interactive 3-storey glass elevator state
@@ -97,6 +99,8 @@ interface OfficeState {
   toggleLightingMood: () => void;
   toggleAmbientAudio: () => void;
   toggleSfx: () => void;
+  setSfxVolume: (volume: number) => void;
+  setAmbientVolume: (volume: number) => void;
   setActiveDrawer: (drawer: ActiveHudDrawer, silent?: boolean) => void;
   toggleDrawer: (drawer: Exclude<ActiveHudDrawer, 'none'>) => void;
   setInspectorExpanded: (expanded: boolean) => void;
@@ -139,6 +143,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   lightingMood: 'sunset',
   ambientAudioEnabled: false,
   sfxEnabled: true,
+  sfxVolume: 0.85,
+  ambientVolume: 0.65,
   animationOverrides: {},
 
   elevatorFloor: 0,
@@ -239,11 +245,37 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   toggleSfx: () =>
     set((state) => {
       const next = !state.sfxEnabled;
+      const nextVol = next && state.sfxVolume <= 0.01 ? 0.85 : state.sfxVolume;
+      sfxEngine.setVolume(nextVol);
       sfxEngine.setEnabled(next);
       if (next) {
         sfxEngine.playUiPopOpen();
       }
-      return { sfxEnabled: next };
+      return { sfxEnabled: next, sfxVolume: nextVol };
+    }),
+
+  setSfxVolume: (volume) =>
+    set(() => {
+      const clamped = Math.max(0, Math.min(1, volume));
+      const enabled = clamped > 0.005;
+      sfxEngine.setVolume(clamped);
+      sfxEngine.setEnabled(enabled);
+      return { sfxVolume: clamped, sfxEnabled: enabled };
+    }),
+
+  setAmbientVolume: (volume) =>
+    set((state) => {
+      const clamped = Math.max(0, Math.min(1, volume));
+      ambientAudioEngine.setVolume(clamped);
+      if (clamped > 0.005 && !state.ambientAudioEnabled) {
+        ambientAudioEngine.setEnabled(true, state.lightingMood);
+        return { ambientVolume: clamped, ambientAudioEnabled: true };
+      }
+      if (clamped <= 0.005 && state.ambientAudioEnabled) {
+        ambientAudioEngine.setEnabled(false, state.lightingMood);
+        return { ambientVolume: 0, ambientAudioEnabled: false };
+      }
+      return { ambientVolume: clamped };
     }),
 
   setActiveDrawer: (drawer, silent = false) => {
@@ -378,9 +410,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   // Always opens compact mini-popup by default so accidental clicks never cover the screen!
   selectAgent: (agentId, expanded = false) => {
-    const agent = get().agents.find((a) => a.id === agentId);
-    const voice = agent ? getAppearanceForAgent(agent).silhouette : 'feminine';
-    sfxEngine.playCharacterHi(voice);
+    sfxEngine.playUiPopOpen();
     set({
       selectedTarget: { type: 'agent', id: agentId },
       inspectorExpanded: expanded,

@@ -24,19 +24,37 @@ const SAMPLE_URLS: Record<SampleKey, string> = {
 class OfficeSfxEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
   private buffers = new Map<SampleKey, AudioBuffer>();
   private loadingPromise: Promise<void> | null = null;
   private enabled = true;
+  private volume = 0.85;
   private lastHiAt = 0;
+  private lastKeystrokeAt = 0;
 
   isEnabled(): boolean {
     return this.enabled;
   }
 
+  getVolume(): number {
+    return this.volume;
+  }
+
+  private getEffectiveGain(): number {
+    return this.enabled && this.volume > 0.001 ? this.volume * 1.45 : 0.0001;
+  }
+
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(enabled ? 0.72 : 0.0001, this.ctx.currentTime, 0.02);
+      this.masterGain.gain.setTargetAtTime(this.getEffectiveGain(), this.ctx.currentTime, 0.02);
+    }
+  }
+
+  setVolume(volume: number): void {
+    this.volume = Math.max(0, Math.min(1, volume));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.getEffectiveGain(), this.ctx.currentTime, 0.02);
     }
   }
 
@@ -61,8 +79,18 @@ class OfficeSfxEngine {
     if (!this.ctx) {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.enabled ? 0.72 : 0.0001;
-      this.masterGain.connect(this.ctx.destination);
+      this.masterGain.gain.value = this.getEffectiveGain();
+
+      // Gentle dynamics limiter keeps boosted UI clicks & "Hi!" loud and crisp without clipping
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(-8, this.ctx.currentTime);
+      this.compressor.knee.setValueAtTime(12, this.ctx.currentTime);
+      this.compressor.ratio.setValueAtTime(4, this.ctx.currentTime);
+      this.compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
+      this.compressor.release.setValueAtTime(0.12, this.ctx.currentTime);
+
+      this.masterGain.connect(this.compressor);
+      this.compressor.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
@@ -92,11 +120,11 @@ class OfficeSfxEngine {
 
   private playBuffer(
     key: SampleKey,
-    volume = 0.75,
+    volume = 0.95,
     playbackRate = 1.0,
     jitter = 0.025,
   ): boolean {
-    if (!this.enabled) return false;
+    if (!this.enabled || this.volume <= 0.001) return false;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return false;
 
@@ -125,7 +153,7 @@ class OfficeSfxEngine {
     volume?: number;
     type?: OscillatorType;
   }): void {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0.001) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
 
@@ -139,7 +167,7 @@ class OfficeSfxEngine {
       osc.frequency.exponentialRampToValueAtTime(Math.max(40, opts.freqEnd), now + opts.duration);
     }
 
-    const peak = opts.volume ?? 0.22;
+    const peak = (opts.volume ?? 0.24) * 1.28;
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(peak, now + Math.min(0.014, opts.duration * 0.2));
     gain.gain.exponentialRampToValueAtTime(0.0001, now + opts.duration);
@@ -158,7 +186,7 @@ class OfficeSfxEngine {
     filterType?: BiquadFilterType;
     q?: number;
   }): void {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0.001) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
 
@@ -179,9 +207,9 @@ class OfficeSfxEngine {
     filter.Q.setValueAtTime(opts.q ?? 1.8, now);
 
     const gain = ctx.createGain();
-    const peak = opts.volume ?? 0.14;
+    const peak = (opts.volume ?? 0.16) * 1.25;
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.008);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.006);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + opts.duration);
 
     src.connect(filter);
@@ -197,29 +225,29 @@ class OfficeSfxEngine {
 
   /** Crisp tactile soft-click for tabs, floor switches, toggles, and category icons. */
   playUiClick(): void {
-    if (!this.playBuffer('uiClick', 0.72, 1.0, 0.035)) {
-      this.playTone({ freqStart: 760, freqEnd: 520, duration: 0.065, volume: 0.18, type: 'triangle' });
+    if (!this.playBuffer('uiClick', 0.96, 1.0, 0.03)) {
+      this.playTone({ freqStart: 760, freqEnd: 520, duration: 0.065, volume: 0.24, type: 'triangle' });
     }
   }
 
-  /** Juicy bubbly upward pop for selecting rooms/desks, opening details, and affirmative actions. */
+  /** Juicy bubbly upward pop for selecting rooms/desks/staff, opening details, and affirmative actions. */
   playUiPopOpen(): void {
-    if (!this.playBuffer('uiPopOpen', 0.72, 1.0, 0.03)) {
-      this.playTone({ freqStart: 420, freqEnd: 880, duration: 0.1, volume: 0.2, type: 'sine' });
+    if (!this.playBuffer('uiPopOpen', 0.96, 1.0, 0.025)) {
+      this.playTone({ freqStart: 420, freqEnd: 880, duration: 0.1, volume: 0.26, type: 'sine' });
     }
   }
 
   /** Snappy bubbly downward pop for red X close buttons, collapsing popups, and Escape. */
   playUiPopClose(): void {
-    if (!this.playBuffer('uiPopClose', 0.68, 1.0, 0.03)) {
-      this.playTone({ freqStart: 620, freqEnd: 320, duration: 0.095, volume: 0.18, type: 'sine' });
+    if (!this.playBuffer('uiPopClose', 0.94, 1.0, 0.025)) {
+      this.playTone({ freqStart: 620, freqEnd: 320, duration: 0.095, volume: 0.24, type: 'sine' });
     }
   }
 
   /** Playful paper/card drawer whoosh for Places/Staff modals and the pink Side Menu hide/show tab. */
   playUiWhoosh(opening = true): void {
-    if (!this.playBuffer('uiWhoosh', 0.76, opening ? 1.04 : 0.92, 0.025)) {
-      this.playNoiseBurst({ duration: 0.16, volume: 0.12, filterFreq: opening ? 1200 : 780 });
+    if (!this.playBuffer('uiWhoosh', 1.0, opening ? 1.04 : 0.92, 0.02)) {
+      this.playNoiseBurst({ duration: 0.16, volume: 0.16, filterFreq: opening ? 1200 : 780 });
     }
   }
 
@@ -228,18 +256,17 @@ class OfficeSfxEngine {
   // =========================================================================
 
   /**
-   * Plays the real cheerful "Hi!" voice clip, subtly pitched per character silhouette so
-   * feminine and masculine HQ characters feel distinct and adorable.
+   * Plays the real cheerful "Hi!" voice clip ONLY when waving (G key or Wave emote),
+   * pitched subtly per character silhouette.
    */
   playCharacterHi(voice: CharacterSilhouette = 'feminine', pitchShift = 0): void {
     const nowMs = performance.now();
-    if (nowMs - this.lastHiAt < 240) return;
+    if (nowMs - this.lastHiAt < 320) return;
     this.lastHiAt = nowMs;
 
-    const baseRate = voice === 'feminine' ? 1.03 : 0.81;
-    if (!this.playBuffer('charHi', 0.78, baseRate + pitchShift, 0.03)) {
-      // Cute dual-syllable rising greeting chime fallback before MP3 finishes decoding
-      this.playTone({ freqStart: baseRate * 540, freqEnd: baseRate * 780, duration: 0.14, volume: 0.2 });
+    const baseRate = voice === 'feminine' ? 1.03 : 0.82;
+    if (!this.playBuffer('charHi', 1.05, baseRate + pitchShift, 0.025)) {
+      this.playTone({ freqStart: baseRate * 540, freqEnd: baseRate * 780, duration: 0.14, volume: 0.26 });
     }
   }
 
@@ -413,54 +440,82 @@ class OfficeSfxEngine {
   // 3. COZY EXPLORATION, FURNITURE & HEADQUARTERS WORLD SOUND EFFECTS
   // =========================================================================
 
-  /** Subtle surface-aware footstep tap synced to the walking gait in Exploration Mode. */
+  /**
+   * Realistic soft mechanical keycap click for staff or CEO actively typing at a desk.
+   * Globally throttled (>= 48ms) so multiple working agents blend into a cozy office hum.
+   */
+  playAmbientKeystroke(distanceScale = 0.7): void {
+    if (!this.enabled || this.volume <= 0.001) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastKeystrokeAt < 48) return;
+    this.lastKeystrokeAt = nowMs;
+
+    const s = Math.max(0.12, Math.min(1.0, distanceScale));
+    // Crisp soft switch click (slightly pitched per key)
+    this.playNoiseBurst({
+      duration: 0.018,
+      volume: (0.055 + Math.random() * 0.022) * s,
+      filterFreq: 2300 + Math.random() * 1200,
+      q: 2.6,
+    });
+    // Subtle warm keycap bottom-out thock
+    this.playTone({
+      freqStart: 460 + Math.random() * 220,
+      freqEnd: 240,
+      duration: 0.022,
+      volume: (0.032 + Math.random() * 0.012) * s,
+      type: 'triangle',
+    });
+  }
+
+  /** Feather-light, gentle surface-aware footsteps synced to the walking gait in Exploration Mode. */
   playFootstep(surface: FootstepSurface = 'wood'): void {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0.001) return;
     if (surface === 'garden') {
       this.playNoiseBurst({
-        duration: 0.048,
-        volume: 0.075,
-        filterFreq: 1350 + Math.random() * 280,
-        q: 1.1,
+        duration: 0.038,
+        volume: 0.026,
+        filterFreq: 1650 + Math.random() * 280,
+        q: 1.2,
       });
       return;
     }
     if (surface === 'stone') {
       this.playNoiseBurst({
-        duration: 0.032,
-        volume: 0.085,
-        filterFreq: 1850 + Math.random() * 350,
-        q: 2.6,
+        duration: 0.022,
+        volume: 0.026,
+        filterFreq: 2250 + Math.random() * 340,
+        q: 2.8,
       });
       this.playTone({
-        freqStart: 250 + Math.random() * 40,
-        freqEnd: 130,
-        duration: 0.035,
-        volume: 0.06,
+        freqStart: 310 + Math.random() * 40,
+        freqEnd: 175,
+        duration: 0.026,
+        volume: 0.022,
         type: 'triangle',
       });
       return;
     }
-    // Warm polished oak hardwood tap
+    // Delicate, airy oak hardwood step
     this.playTone({
-      freqStart: 195 + Math.random() * 35,
-      freqEnd: 95,
-      duration: 0.045,
-      volume: 0.095,
-      type: 'triangle',
+      freqStart: 270 + Math.random() * 38,
+      freqEnd: 145,
+      duration: 0.03,
+      volume: 0.032,
+      type: 'sine',
     });
     this.playNoiseBurst({
-      duration: 0.025,
-      volume: 0.05,
-      filterFreq: 950 + Math.random() * 220,
-      q: 2.0,
+      duration: 0.018,
+      volume: 0.016,
+      filterFreq: 1350 + Math.random() * 240,
+      q: 2.2,
     });
   }
 
   /** Cozy cushioned poof-bounce when sitting in the CEO Executive Chair or any HQ chair/sofa. */
   playSitDown(): void {
-    this.playTone({ freqStart: 170, freqEnd: 115, duration: 0.11, volume: 0.18, type: 'sine' });
-    this.playBuffer('uiPopOpen', 0.45, 0.96, 0.02);
+    this.playTone({ freqStart: 175, freqEnd: 118, duration: 0.11, volume: 0.18, type: 'sine' });
+    this.playBuffer('uiPopOpen', 0.65, 0.96, 0.02);
   }
 
   /** Light breezy upward hop when standing up from a chair. */

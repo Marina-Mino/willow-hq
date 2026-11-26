@@ -15,7 +15,23 @@ class AmbientOfficeAudioEngine {
   private clickTimer: number | null = null;
   private chimeTimer: number | null = null;
   private enabled = false;
+  private volume = 0.65;
   private mood: LightingMood = 'sunset';
+
+  getVolume(): number {
+    return this.volume;
+  }
+
+  setVolume(volume: number): void {
+    this.volume = Math.max(0, Math.min(1, volume));
+    if (this.enabled && this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(
+        Math.max(0.0001, this.volume * 0.52),
+        this.ctx.currentTime,
+        0.05,
+      );
+    }
+  }
 
   setEnabled(enabled: boolean, mood: LightingMood): void {
     this.mood = mood;
@@ -54,7 +70,7 @@ class AmbientOfficeAudioEngine {
     const now = this.ctx.currentTime;
     const master = this.ctx.createGain();
     master.gain.setValueAtTime(0.0001, now);
-    master.gain.linearRampToValueAtTime(0.28, now + 0.65);
+    master.gain.linearRampToValueAtTime(Math.max(0.0001, this.volume * 0.52), now + 0.65);
     master.connect(this.ctx.destination);
     this.masterGain = master;
 

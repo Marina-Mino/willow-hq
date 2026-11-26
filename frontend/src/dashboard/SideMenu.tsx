@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   ChevronLeft,
@@ -10,16 +11,19 @@ import {
   Sunset,
   Tag,
   Users,
+  Volume1,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import type { FloorNumber } from '../agents/types';
 import { useOfficeStore } from '../hooks/useOfficeStore';
+import { sfxEngine } from '../office/simulation/sfxEngine';
 
 /**
  * Right-side Adopt-Me-inspired cute glossy sticker menu:
  * - Bright bubblegum-pink vertical chevron hide/show tab on the left edge (matches Adopt Me reference!)
- * - Compact utility icon column (SFX, Ambient Music, Floating Stickers, Elevator)
+ * - Compact utility icon column (Sound & Volume Changer, Office Ambience, Floating Stickers, Elevator)
  * - 2x2 big glossy white sticker tiles with colorful bottom ribbons
  *   (PLACES, STAFF, EXPLORE/MANAGE, SUNSET/DAY)
  */
@@ -33,25 +37,175 @@ export function SideMenu() {
   const lightingMood = useOfficeStore((s) => s.lightingMood);
   const toggleLightingMood = useOfficeStore((s) => s.toggleLightingMood);
   const sfxEnabled = useOfficeStore((s) => s.sfxEnabled);
+  const sfxVolume = useOfficeStore((s) => s.sfxVolume);
   const toggleSfx = useOfficeStore((s) => s.toggleSfx);
+  const setSfxVolume = useOfficeStore((s) => s.setSfxVolume);
   const ambientAudioEnabled = useOfficeStore((s) => s.ambientAudioEnabled);
+  const ambientVolume = useOfficeStore((s) => s.ambientVolume);
   const toggleAmbientAudio = useOfficeStore((s) => s.toggleAmbientAudio);
+  const setAmbientVolume = useOfficeStore((s) => s.setAmbientVolume);
   const showRoomLabels = useOfficeStore((s) => s.showRoomLabels);
   const toggleRoomLabels = useOfficeStore((s) => s.toggleRoomLabels);
   const elevatorTargetFloor = useOfficeStore((s) => s.elevatorTargetFloor);
   const callElevator = useOfficeStore((s) => s.callElevator);
   const agents = useOfficeStore((s) => s.agents);
 
+  const [volumeOpen, setVolumeOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!sideMenuOpen && volumeOpen) {
+      setVolumeOpen(false);
+    }
+  }, [sideMenuOpen, volumeOpen]);
+
+  useEffect(() => {
+    if (!volumeOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setVolumeOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setVolumeOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [volumeOpen]);
+
+  const toggleVolumePopover = () => {
+    const next = !volumeOpen;
+    if (next) sfxEngine.playUiPopOpen();
+    else sfxEngine.playUiPopClose();
+    setVolumeOpen(next);
+  };
+
   const cycleElevator = () => {
     const next = ((elevatorTargetFloor + 1) % 3) as FloorNumber;
     callElevator(next);
   };
 
+  const sfxPct = sfxEnabled ? Math.round(sfxVolume * 100) : 0;
+  const ambPct = ambientAudioEnabled ? Math.round(ambientVolume * 100) : 0;
+
   return (
     <nav
+      ref={navRef}
       aria-label="Headquarters Quick Menu"
       className="pointer-events-none fixed right-3 top-1/2 z-20 flex -translate-y-1/2 items-center gap-2.5"
     >
+      {/* Cute Adopt-Me Floating Volume Changer Popover (anchored left of the Side Menu!) */}
+      {sideMenuOpen && volumeOpen && (
+        <div className="animate-game-pop pointer-events-auto relative mr-1 w-[248px]">
+          <div className="game-backing bg-gradient-to-br from-[#52E094] to-[#24BD66]" />
+          <div className="game-panel game-panel-mint overflow-hidden">
+            <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-[#E6FFF1] to-[#D1FCE5] px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
+                <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-gradient-to-b from-[#45DA85] to-[#24BD66] text-white shadow-[0_2px_0_#188E4B]">
+                  <Volume2 className="h-4 w-4" strokeWidth={2.6} />
+                </div>
+                <span className="font-display text-sm font-bold tracking-wide text-[#126D3A]">
+                  VOLUME
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={toggleVolumePopover}
+                aria-label="Close volume controls"
+                className="game-btn game-btn-red h-7 w-7 p-0"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={3} />
+              </button>
+            </div>
+
+            <div className="space-y-3.5 bg-[#FFFDF9] p-3.5">
+              {/* Sound Effects Slider */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleSfx}
+                    aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+                    className={`game-btn px-2 py-0.5 text-[11px] ${
+                      sfxEnabled ? 'game-btn-mint' : 'game-btn-cream'
+                    }`}
+                  >
+                    {sfxEnabled ? (
+                      <Volume2 className="h-3.5 w-3.5" strokeWidth={2.6} />
+                    ) : (
+                      <VolumeX className="h-3.5 w-3.5 text-[#7A6457]" strokeWidth={2.6} />
+                    )}
+                    <span>SFX</span>
+                  </button>
+                  <span className="rounded-full bg-[#E8FAEE] px-2 py-0.5 font-display text-[11px] font-bold text-[#147A40]">
+                    {sfxPct}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={sfxPct}
+                  aria-label="Sound effects volume"
+                  onChange={(e) => setSfxVolume(Number(e.target.value) / 100)}
+                  onPointerUp={() => {
+                    if (sfxEnabled && sfxVolume > 0.01) sfxEngine.playUiClick();
+                  }}
+                  className="game-slider"
+                  style={{
+                    // @ts-expect-error CSS custom property for candy slider thumb accent
+                    '--slider-accent': '#24BD66',
+                    background: `linear-gradient(90deg, #45DA85 0%, #24BD66 ${sfxPct}%, #EBDCC9 ${sfxPct}%, #EBDCC9 100%)`,
+                  }}
+                />
+              </div>
+
+              {/* Office Ambience Slider */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleAmbientAudio}
+                    aria-label={
+                      ambientAudioEnabled ? 'Mute ambient soundscape' : 'Play cozy office ambience'
+                    }
+                    className={`game-btn px-2 py-0.5 text-[11px] ${
+                      ambientAudioEnabled ? 'game-btn-teal' : 'game-btn-cream'
+                    }`}
+                  >
+                    <Music className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    <span>Ambience</span>
+                  </button>
+                  <span className="rounded-full bg-[#E6FAF7] px-2 py-0.5 font-display text-[11px] font-bold text-[#0E7D70]">
+                    {ambPct}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={ambPct}
+                  aria-label="Office ambience volume"
+                  onChange={(e) => setAmbientVolume(Number(e.target.value) / 100)}
+                  className="game-slider"
+                  style={{
+                    // @ts-expect-error CSS custom property for candy slider thumb accent
+                    '--slider-accent': '#14B3A1',
+                    background: `linear-gradient(90deg, #32D1BF 0%, #14B3A1 ${ambPct}%, #EBDCC9 ${ambPct}%, #EBDCC9 100%)`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Adopt-Me-inspired Bright Bubblegum-Pink Vertical Chevron Hide/Show Tab */}
       <button
         type="button"
@@ -73,21 +227,24 @@ export function SideMenu() {
       {/* Collapsible Side Menu Content (Utility Column + 2x2 Glossy Sticker Tiles) */}
       {sideMenuOpen && (
         <div className="animate-game-pop pointer-events-auto flex items-center gap-2.5">
-          {/* Cute Compact Utility Column (Sound Effects, Office Ambience, Room Stickers, Glass Elevator) */}
+          {/* Cute Compact Utility Column (Volume Changer, Office Ambience, Room Stickers, Glass Elevator) */}
           <div className="flex flex-col gap-1.5">
             <button
               type="button"
-              onClick={toggleSfx}
-              aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-              title={sfxEnabled ? 'Sound Effects: ON (click to mute)' : 'Sound Effects: OFF (click to enable)'}
-              className={`game-btn h-9 w-9 border-2 border-white p-0 ${
-                sfxEnabled ? 'game-btn-mint' : 'game-btn-cream'
-              }`}
+              onClick={toggleVolumePopover}
+              aria-expanded={volumeOpen}
+              aria-label="Open volume controls"
+              title={`Volume Controls (SFX: ${sfxPct}%)`}
+              className={`game-btn relative h-9 w-9 border-2 border-white p-0 ${
+                sfxEnabled && sfxVolume > 0.01 ? 'game-btn-mint' : 'game-btn-cream'
+              } ${volumeOpen ? 'ring-3 ring-[#24BD66]' : ''}`}
             >
-              {sfxEnabled ? (
-                <Volume2 className="h-4 w-4" strokeWidth={2.6} />
-              ) : (
+              {!sfxEnabled || sfxVolume <= 0.01 ? (
                 <VolumeX className="h-4 w-4 text-[#7A6457]" strokeWidth={2.6} />
+              ) : sfxVolume < 0.45 ? (
+                <Volume1 className="h-4 w-4" strokeWidth={2.6} />
+              ) : (
+                <Volume2 className="h-4 w-4" strokeWidth={2.6} />
               )}
             </button>
 
@@ -95,7 +252,7 @@ export function SideMenu() {
               type="button"
               onClick={toggleAmbientAudio}
               aria-label={ambientAudioEnabled ? 'Mute ambient soundscape' : 'Play cozy office ambience'}
-              title={ambientAudioEnabled ? 'Office Ambience: ON' : 'Office Ambience: OFF'}
+              title={ambientAudioEnabled ? `Office Ambience: ${ambPct}%` : 'Office Ambience: OFF'}
               className={`game-btn h-9 w-9 border-2 border-white p-0 ${
                 ambientAudioEnabled ? 'game-btn-teal' : 'game-btn-cream'
               }`}
