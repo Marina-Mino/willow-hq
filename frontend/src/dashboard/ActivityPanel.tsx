@@ -16,6 +16,7 @@ import {
   getLiveAgentPose,
   getLiveSimState,
 } from '../office/simulation/officeSimulation';
+import { sfxEngine } from '../office/simulation/sfxEngine';
 
 function formatEventTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], {
@@ -54,7 +55,7 @@ export function ActivityPanel() {
     const portrait = computeAgentPortraitCamera(pose);
     focusCameraOn(portrait.position, portrait.lookAt);
     selectAgent(agent.id, expandDetails);
-    setActiveDrawer('none');
+    setActiveDrawer('none', true);
   };
 
   return (
@@ -100,7 +101,10 @@ export function ActivityPanel() {
           <div className="flex gap-2 border-b-2 border-[#FCE3EE] bg-[#FFF8FB] px-3.5 py-2.5">
             <button
               type="button"
-              onClick={() => setTab('staff')}
+              onClick={() => {
+                if (tab !== 'staff') sfxEngine.playUiClick();
+                setTab('staff');
+              }}
               className={`game-btn flex-1 py-1.5 text-xs ${
                 tab === 'staff' ? 'game-btn-coral' : 'game-btn-cream'
               }`}
@@ -110,7 +114,10 @@ export function ActivityPanel() {
             </button>
             <button
               type="button"
-              onClick={() => setTab('feed')}
+              onClick={() => {
+                if (tab !== 'feed') sfxEngine.playUiClick();
+                setTab('feed');
+              }}
               className={`game-btn flex-1 py-1.5 text-xs ${
                 tab === 'feed' ? 'game-btn-sky' : 'game-btn-cream'
               }`}

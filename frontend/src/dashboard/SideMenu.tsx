@@ -5,6 +5,7 @@ import {
   Compass,
   Eye,
   MapPinned,
+  Music,
   Sun,
   Sunset,
   Tag,
@@ -18,7 +19,7 @@ import { useOfficeStore } from '../hooks/useOfficeStore';
 /**
  * Right-side Adopt-Me-inspired cute glossy sticker menu:
  * - Bright bubblegum-pink vertical chevron hide/show tab on the left edge (matches Adopt Me reference!)
- * - Compact utility icon column (Sound, Floating Stickers, Elevator)
+ * - Compact utility icon column (SFX, Ambient Music, Floating Stickers, Elevator)
  * - 2x2 big glossy white sticker tiles with colorful bottom ribbons
  *   (PLACES, STAFF, EXPLORE/MANAGE, SUNSET/DAY)
  */
@@ -31,6 +32,8 @@ export function SideMenu() {
   const setInteractionMode = useOfficeStore((s) => s.setInteractionMode);
   const lightingMood = useOfficeStore((s) => s.lightingMood);
   const toggleLightingMood = useOfficeStore((s) => s.toggleLightingMood);
+  const sfxEnabled = useOfficeStore((s) => s.sfxEnabled);
+  const toggleSfx = useOfficeStore((s) => s.toggleSfx);
   const ambientAudioEnabled = useOfficeStore((s) => s.ambientAudioEnabled);
   const toggleAmbientAudio = useOfficeStore((s) => s.toggleAmbientAudio);
   const showRoomLabels = useOfficeStore((s) => s.showRoomLabels);
@@ -70,33 +73,49 @@ export function SideMenu() {
       {/* Collapsible Side Menu Content (Utility Column + 2x2 Glossy Sticker Tiles) */}
       {sideMenuOpen && (
         <div className="animate-game-pop pointer-events-auto flex items-center gap-2.5">
-          {/* Cute Compact Utility Column (Sound, Room Stickers, Glass Elevator) */}
-          <div className="flex flex-col gap-2">
+          {/* Cute Compact Utility Column (Sound Effects, Office Ambience, Room Stickers, Glass Elevator) */}
+          <div className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={toggleSfx}
+              aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+              title={sfxEnabled ? 'Sound Effects: ON (click to mute)' : 'Sound Effects: OFF (click to enable)'}
+              className={`game-btn h-9 w-9 border-2 border-white p-0 ${
+                sfxEnabled ? 'game-btn-mint' : 'game-btn-cream'
+              }`}
+            >
+              {sfxEnabled ? (
+                <Volume2 className="h-4 w-4" strokeWidth={2.6} />
+              ) : (
+                <VolumeX className="h-4 w-4 text-[#7A6457]" strokeWidth={2.6} />
+              )}
+            </button>
+
             <button
               type="button"
               onClick={toggleAmbientAudio}
-              title={ambientAudioEnabled ? 'Mute ambient sound' : 'Play cozy office ambience'}
-              className={`game-btn h-10 w-10 border-2 border-white p-0 ${
+              aria-label={ambientAudioEnabled ? 'Mute ambient soundscape' : 'Play cozy office ambience'}
+              title={ambientAudioEnabled ? 'Office Ambience: ON' : 'Office Ambience: OFF'}
+              className={`game-btn h-9 w-9 border-2 border-white p-0 ${
                 ambientAudioEnabled ? 'game-btn-teal' : 'game-btn-cream'
               }`}
             >
-              {ambientAudioEnabled ? (
-                <Volume2 className="h-4.5 w-4.5" strokeWidth={2.5} />
-              ) : (
-                <VolumeX className="h-4.5 w-4.5 text-[#7A6457]" strokeWidth={2.5} />
-              )}
+              <Music
+                className={`h-4 w-4 ${ambientAudioEnabled ? 'text-white' : 'text-[#7A6457]'}`}
+                strokeWidth={2.5}
+              />
             </button>
 
             <button
               type="button"
               onClick={toggleRoomLabels}
               title={showRoomLabels ? 'Hide floating room stickers' : 'Show floating room stickers'}
-              className={`game-btn h-10 w-10 border-2 border-white p-0 ${
+              className={`game-btn h-9 w-9 border-2 border-white p-0 ${
                 showRoomLabels ? 'game-btn-sky' : 'game-btn-cream'
               }`}
             >
               <Tag
-                className={`h-4.5 w-4.5 ${showRoomLabels ? 'text-white' : 'text-[#7A6457]'}`}
+                className={`h-4 w-4 ${showRoomLabels ? 'text-white' : 'text-[#7A6457]'}`}
                 strokeWidth={2.5}
               />
             </button>
@@ -105,9 +124,9 @@ export function SideMenu() {
               type="button"
               onClick={cycleElevator}
               title={`Send glass elevator to next floor (currently F${elevatorTargetFloor + 1})`}
-              className="game-btn game-btn-honey relative h-10 w-10 border-2 border-white p-0"
+              className="game-btn game-btn-honey relative h-9 w-9 border-2 border-white p-0"
             >
-              <ArrowUpDown className="h-4.5 w-4.5" strokeWidth={2.5} />
+              <ArrowUpDown className="h-4 w-4" strokeWidth={2.5} />
               <span className="absolute -bottom-1.5 -right-1.5 rounded-full border-2 border-white bg-[#3D2C24] px-1.5 py-0 font-display text-[9px] font-bold text-amber-200">
                 F{elevatorTargetFloor + 1}
               </span>

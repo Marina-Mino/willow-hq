@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useOfficeStore } from '../hooks/useOfficeStore';
+import { sfxEngine } from '../office/simulation/sfxEngine';
 
 type PlaceCategory = 'all' | 'f1' | 'f2' | 'f3' | 'garden';
 
@@ -122,7 +123,10 @@ export function PlacesModal() {
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setCategory(tab.id)}
+                    onClick={() => {
+                      sfxEngine.playUiClick();
+                      setCategory(tab.id);
+                    }}
                     className={`game-btn flex-col gap-0.5 py-2 text-[10px] ${
                       active ? 'game-btn-honey' : 'game-btn-mint'
                     }`}

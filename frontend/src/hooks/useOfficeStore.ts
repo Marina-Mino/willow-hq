@@ -17,8 +17,12 @@ import {
   getRectDimensions,
 } from '../office/blueprint';
 import type { LightingMood } from '../office/atmosphere/GoldenSunsetAtmosphere';
-import type { CharacterAnimation } from '../office/characters/characterTypes';
+import {
+  type CharacterAnimation,
+  getAppearanceForAgent,
+} from '../office/characters/characterTypes';
 import { ambientAudioEngine } from '../office/simulation/ambientAudio';
+import { sfxEngine } from '../office/simulation/sfxEngine';
 import type { OfficeDataSource } from '../services/dataSource';
 import { SimulatedOfficeDataSource } from '../services/simulatedDataSource';
 
@@ -59,6 +63,7 @@ interface OfficeState {
   showRoomLabels: boolean;
   lightingMood: LightingMood;
   ambientAudioEnabled: boolean;
+  sfxEnabled: boolean;
   animationOverrides: Record<string, CharacterAnimation | null>;
 
   // Interactive 3-storey glass elevator state
@@ -91,7 +96,8 @@ interface OfficeState {
   toggleRoomLabels: () => void;
   toggleLightingMood: () => void;
   toggleAmbientAudio: () => void;
-  setActiveDrawer: (drawer: ActiveHudDrawer) => void;
+  toggleSfx: () => void;
+  setActiveDrawer: (drawer: ActiveHudDrawer, silent?: boolean) => void;
   toggleDrawer: (drawer: Exclude<ActiveHudDrawer, 'none'>) => void;
   setInspectorExpanded: (expanded: boolean) => void;
   setAgentPreviewAnimation: (agentId: string, animation: CharacterAnimation | null) => void;
@@ -132,6 +138,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   showRoomLabels: true,
   lightingMood: 'sunset',
   ambientAudioEnabled: false,
+  sfxEnabled: true,
   animationOverrides: {},
 
   elevatorFloor: 0,
@@ -172,18 +179,28 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   },
 
   setInteractionMode: (mode) =>
-    set((state) => ({
-      interactionMode: mode,
-      nearbyInteractable: null,
-      nearbySeat: null,
-      activeSeat: mode === 'management' ? null : state.activeSeat,
-      isPlayerNearElevator: false,
-      cameraFocusTarget: null,
-      activeDrawer: 'none',
-      activeFloorView: mode === 'exploration' ? state.playerFloor : state.activeFloorView,
-    })),
+    set((state) => {
+      if (state.interactionMode !== mode) {
+        sfxEngine.playModeSwitch(mode);
+      }
+      return {
+        interactionMode: mode,
+        nearbyInteractable: null,
+        nearbySeat: null,
+        activeSeat: mode === 'management' ? null : state.activeSeat,
+        isPlayerNearElevator: false,
+        cameraFocusTarget: null,
+        activeDrawer: 'none',
+        activeFloorView: mode === 'exploration' ? state.playerFloor : state.activeFloorView,
+      };
+    }),
 
-  setActiveFloorView: (floor) => set({ activeFloorView: floor, cameraFocusTarget: null }),
+  setActiveFloorView: (floor) => {
+    if (get().activeFloorView !== floor) {
+      sfxEngine.playUiClick();
+    }
+    set({ activeFloorView: floor, cameraFocusTarget: null });
+  },
 
   setPlayerFloor: (floor) =>
     set((state) => ({
@@ -192,16 +209,22 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     })),
 
   toggleSideMenu: () =>
-    set((state) => ({
-      sideMenuOpen: !state.sideMenuOpen,
-    })),
+    set((state) => {
+      const next = !state.sideMenuOpen;
+      sfxEngine.playUiWhoosh(next);
+      return { sideMenuOpen: next };
+    }),
 
-  toggleRoomLabels: () => set((state) => ({ showRoomLabels: !state.showRoomLabels })),
+  toggleRoomLabels: () => {
+    sfxEngine.playUiClick();
+    set((state) => ({ showRoomLabels: !state.showRoomLabels }));
+  },
 
   toggleLightingMood: () =>
     set((state) => {
       const next: LightingMood = state.lightingMood === 'sunset' ? 'daylight' : 'sunset';
       ambientAudioEngine.setMood(next);
+      sfxEngine.playLightingToggle(next);
       return { lightingMood: next };
     }),
 
@@ -209,19 +232,44 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     set((state) => {
       const next = !state.ambientAudioEnabled;
       ambientAudioEngine.setEnabled(next, state.lightingMood);
+      sfxEngine.playUiClick();
       return { ambientAudioEnabled: next };
     }),
 
-  setActiveDrawer: (drawer) =>
+  toggleSfx: () =>
+    set((state) => {
+      const next = !state.sfxEnabled;
+      sfxEngine.setEnabled(next);
+      if (next) {
+        sfxEngine.playUiPopOpen();
+      }
+      return { sfxEnabled: next };
+    }),
+
+  setActiveDrawer: (drawer, silent = false) => {
+    const prev = get().activeDrawer;
+    if (prev !== drawer && !silent) {
+      if (drawer === 'none') {
+        sfxEngine.playUiPopClose();
+      } else {
+        sfxEngine.playUiWhoosh(true);
+      }
+    }
     set({
       activeDrawer: drawer,
       showActivityPanel: drawer === 'staff',
       ...(drawer !== 'none' ? { inspectorExpanded: false } : {}),
-    }),
+    });
+  },
 
   toggleDrawer: (drawer) =>
     set((state) => {
       const next: ActiveHudDrawer = state.activeDrawer === drawer ? 'none' : drawer;
+      if (next === 'none') {
+        sfxEngine.playUiPopClose();
+      } else {
+        sfxEngine.playUiWhoosh(true);
+      }
       return {
         activeDrawer: next,
         showActivityPanel: next === 'staff',
@@ -229,15 +277,26 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       };
     }),
 
-  setInspectorExpanded: (expanded) => set({ inspectorExpanded: expanded }),
+  setInspectorExpanded: (expanded) => {
+    if (get().inspectorExpanded !== expanded) {
+      if (expanded) sfxEngine.playUiPopOpen();
+      else sfxEngine.playUiPopClose();
+    }
+    set({ inspectorExpanded: expanded });
+  },
 
   setAgentPreviewAnimation: (agentId, animation) =>
-    set((state) => ({
-      animationOverrides: {
-        ...state.animationOverrides,
-        [agentId]: animation,
-      },
-    })),
+    set((state) => {
+      const agent = state.agents.find((a) => a.id === agentId);
+      const voice = agent ? getAppearanceForAgent(agent).silhouette : 'feminine';
+      sfxEngine.playCharacterAnimationSfx(animation, voice);
+      return {
+        animationOverrides: {
+          ...state.animationOverrides,
+          [agentId]: animation,
+        },
+      };
+    }),
 
   focusCameraOn: (position, lookAt) => {
     focusNonce += 1;
@@ -249,6 +308,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     const room = state.rooms.find((r) => r.id === roomId);
     if (!room) return;
 
+    sfxEngine.playTeleport();
     const dims = getRectDimensions(room.bounds);
     const floorY = getFloorY(room.floor);
 
@@ -292,7 +352,10 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     });
   },
 
-  callElevator: (floor) => set({ elevatorTargetFloor: floor }),
+  callElevator: (floor) => {
+    sfxEngine.playElevatorCall();
+    set({ elevatorTargetFloor: floor });
+  },
 
   setElevatorCurrentY: (y) => {
     if (Math.abs(get().elevatorCurrentY - y) > 0.005) {
@@ -302,6 +365,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   setElevatorArrived: (floor) => {
     if (get().elevatorFloor !== floor) {
+      sfxEngine.playElevatorArrive();
       set({ elevatorFloor: floor });
     }
   },
@@ -313,25 +377,38 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   },
 
   // Always opens compact mini-popup by default so accidental clicks never cover the screen!
-  selectAgent: (agentId, expanded = false) =>
+  selectAgent: (agentId, expanded = false) => {
+    const agent = get().agents.find((a) => a.id === agentId);
+    const voice = agent ? getAppearanceForAgent(agent).silhouette : 'feminine';
+    sfxEngine.playCharacterHi(voice);
     set({
       selectedTarget: { type: 'agent', id: agentId },
       inspectorExpanded: expanded,
-    }),
+    });
+  },
 
-  selectWorkstation: (workstationId, expanded = false) =>
+  selectWorkstation: (workstationId, expanded = false) => {
+    sfxEngine.playUiPopOpen();
     set({
       selectedTarget: { type: 'workstation', id: workstationId },
       inspectorExpanded: expanded,
-    }),
+    });
+  },
 
-  selectRoom: (roomId, expanded = false) =>
+  selectRoom: (roomId, expanded = false) => {
+    sfxEngine.playUiPopOpen();
     set({
       selectedTarget: { type: 'room', id: roomId },
       inspectorExpanded: expanded,
-    }),
+    });
+  },
 
-  clearSelection: () => set({ selectedTarget: null, inspectorExpanded: false }),
+  clearSelection: () => {
+    if (get().selectedTarget !== null) {
+      sfxEngine.playUiPopClose();
+    }
+    set({ selectedTarget: null, inspectorExpanded: false });
+  },
 
   setNearbyInteractable: (target) => {
     const current = get().nearbyInteractable;
@@ -350,7 +427,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     set({ nearbySeat: seat });
   },
 
-  sitInSeat: (seat) =>
+  sitInSeat: (seat) => {
+    sfxEngine.playSitDown();
     set({
       interactionMode: 'exploration',
       playerFloor: seat.floor,
@@ -362,9 +440,15 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       selectedTarget: null,
       inspectorExpanded: false,
       cameraFocusTarget: null,
-    }),
+    });
+  },
 
-  standUp: () => set({ activeSeat: null }),
+  standUp: () => {
+    if (get().activeSeat !== null) {
+      sfxEngine.playStandUp();
+    }
+    set({ activeSeat: null });
+  },
 
   toggleActivityPanel: () => get().toggleDrawer('staff'),
 

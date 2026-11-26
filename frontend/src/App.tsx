@@ -7,10 +7,21 @@ import { SideMenu } from './dashboard/SideMenu';
 import { TopBar } from './dashboard/TopBar';
 import { useOfficeStore } from './hooks/useOfficeStore';
 import { OfficeScene } from './office/scenes/OfficeScene';
+import { sfxEngine } from './office/simulation/sfxEngine';
 
 export function App() {
   const initialize = useOfficeStore((s) => s.initialize);
   const isLoading = useOfficeStore((s) => s.isLoading);
+
+  useEffect(() => {
+    const unlock = () => sfxEngine.warmUp();
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   useEffect(() => {
     let cleanup: (() => void) | undefined;

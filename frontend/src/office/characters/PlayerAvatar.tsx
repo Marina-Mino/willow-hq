@@ -14,8 +14,10 @@ import {
 import {
   CEO_PLAYER_APPEARANCE,
   type CharacterAnimation,
+  getAppearanceForAgent,
 } from './characterTypes';
 import { getLiveSimState } from '../simulation/officeSimulation';
+import { type FootstepSurface, sfxEngine } from '../simulation/sfxEngine';
 import { StylizedCharacter } from './StylizedCharacter';
 
 interface PlayerAvatarProps {
@@ -51,6 +53,8 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
   const [playerAnim, setPlayerAnim] = useState<CharacterAnimation>('standing');
   const playerAnimRef = useRef<CharacterAnimation>('standing');
   const waveUntilRef = useRef(0);
+  const stepTimerRef = useRef(0.18);
+  const lastGreetedRef = useRef<Map<string, number>>(new Map());
 
   const allSeats = useMemo(() => getAllInteractiveSeats(workstations), [workstations]);
 
@@ -254,6 +258,7 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
 
       if (key === 'g' && !useOfficeStore.getState().activeSeat) {
         waveUntilRef.current = performance.now() + 2000;
+        sfxEngine.playCharacterHi('feminine', 0.05);
       }
 
       if (key === 'e' || key === 'enter') {
@@ -450,6 +455,24 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
       positionRef.current.z >= VERTICAL_CORE.stairs.minZ + 0.1 &&
       positionRef.current.z <= VERTICAL_CORE.stairs.maxZ - 0.05;
 
+    if (isMoving) {
+      stepTimerRef.current -= clampedDelta;
+      if (stepTimerRef.current <= 0) {
+        const px = positionRef.current.x;
+        const pz = positionRef.current.z;
+        const surface: FootstepSurface =
+          currentFloor === 0 && (px > 21.8 || pz > 15.2)
+            ? 'garden'
+            : inStairwell || (currentFloor === 0 && ((px > 7.5 && pz > 2.5) || pz > 13.5))
+              ? 'stone'
+              : 'wood';
+        sfxEngine.playFootstep(surface);
+        stepTimerRef.current = 0.36;
+      }
+    } else {
+      stepTimerRef.current = Math.min(stepTimerRef.current, 0.12);
+    }
+
     if (inStairwell) {
       if (stairBaseFloorRef.current === null) {
         const isEastFlight = positionRef.current.x > -3.5;
@@ -521,9 +544,10 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
     }
     setNearbySeat(closestSeat);
 
-    // 2. Detect nearby roaming staff & workstations
+    // 2. Detect nearby roaming staff & workstations (and play cheerful "Hi!" when walking up to staff!)
     let closest: { type: 'agent' | 'workstation'; id: string; label: string } | null = null;
     let closestDist = 3.0;
+    const nowMs = performance.now();
 
     for (const agent of agents) {
       const live = getLiveSimState(agent.id);
@@ -532,6 +556,13 @@ export function PlayerAvatar({ agents, workstations }: PlayerAvatarProps) {
         positionRef.current.x - live.position[0],
         positionRef.current.z - live.position[2],
       );
+      if (dist < 3.2 && isMoving) {
+        const lastGreet = lastGreetedRef.current.get(agent.id) ?? 0;
+        if (nowMs - lastGreet > 14_000) {
+          lastGreetedRef.current.set(agent.id, nowMs);
+          sfxEngine.playCharacterHi(getAppearanceForAgent(agent).silhouette);
+        }
+      }
       if (dist < closestDist) {
         closestDist = dist;
         closest = {

@@ -28,6 +28,7 @@ import {
   getLiveAgentPose,
   getLiveSimState,
 } from '../office/simulation/officeSimulation';
+import { sfxEngine } from '../office/simulation/sfxEngine';
 
 const PREVIEW_ANIMATIONS: Array<{ value: CharacterAnimation | null; label: string }> = [
   { value: null, label: 'Auto' },
@@ -287,6 +288,7 @@ export function InspectorPanel() {
       getLiveSimState(agent.id)?.activityLabel ?? agent.observableActivity ?? agent.status;
 
     const handleZoomCloseUp = () => {
+      sfxEngine.playUiPopOpen();
       setInteractionMode('management');
       const agentIndex = agents.findIndex((item) => item.id === agent.id);
       const pose = getLiveAgentPose(agent, workstations, Math.max(0, agentIndex));
@@ -472,6 +474,7 @@ export function InspectorPanel() {
   const seat = getWorkstationSeat(ws);
 
   const zoomToDesk = () => {
+    sfxEngine.playUiPopOpen();
     setInteractionMode('management');
     setActiveFloorView(ws.floor);
     const y = getFloorY(ws.floor);
