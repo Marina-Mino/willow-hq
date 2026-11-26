@@ -22,7 +22,7 @@ const nowIso = (offsetMinutes = 0): string =>
  *   so future Hermes, Gemini, OpenRouter, and Python agents can populate them cleanly.
  * - Clearly labeled simulated HQ staff bring the Reception, CEO Suite, and shared areas to life.
  */
-const SIMULATED_AGENTS: Agent[] = [
+export const SIMULATED_HQ_STAFF: Agent[] = [
   {
     id: 'agent-receptionist-01',
     displayName: 'Willow Receptionist',
@@ -183,7 +183,7 @@ export class SimulatedOfficeDataSource implements OfficeDataSource {
       departments: WILLOW_DEPARTMENTS,
       rooms: WILLOW_ROOMS,
       workstations: WILLOW_WORKSTATIONS,
-      agents: SIMULATED_AGENTS,
+      agents: SIMULATED_HQ_STAFF,
       tasks: SIMULATED_TASKS,
       recentEvents: [...INITIAL_EVENTS].reverse(),
       isSimulated: true,
@@ -196,7 +196,7 @@ export class SimulatedOfficeDataSource implements OfficeDataSource {
 
     const intervalId = window.setInterval(() => {
       const agentId = heartbeatAgents[counter % heartbeatAgents.length];
-      const agent = SIMULATED_AGENTS.find((item) => item.id === agentId);
+      const agent = SIMULATED_HQ_STAFF.find((item) => item.id === agentId);
       counter += 1;
 
       onEvent({

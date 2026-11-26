@@ -1,5 +1,5 @@
 import type { Agent, AgentStatus, FloorNumber, Workstation } from '../../agents/types';
-import { getFloorY } from '../blueprint';
+import { getFloorY, WILLOW_ROOMS } from '../blueprint';
 
 export type CharacterAnimation =
   | 'standing'
@@ -365,7 +365,7 @@ export interface AgentWorldPose {
  * Single source of truth for any agent's world pose & orientation (shared by 3D renderer and Close-Up camera).
  */
 export function computeAgentWorldPose(
-  agent: Pick<Agent, 'id' | 'status' | 'workstationId'>,
+  agent: Pick<Agent, 'id' | 'status' | 'workstationId'> & { departmentId?: Agent['departmentId'] },
   workstations: Workstation[],
   fallbackIndex = 0,
 ): AgentWorldPose {
@@ -398,6 +398,24 @@ export function computeAgentWorldPose(
       baseAnim: spot.anim,
       isSeated: false,
     };
+  }
+
+  // If a real agent overflows starter desks, place them neatly inside their own department room!
+  if (agent.departmentId) {
+    const deptRoom = WILLOW_ROOMS.find((room) => room.departmentId === agent.departmentId);
+    if (deptRoom) {
+      const centerX = (deptRoom.bounds.minX + deptRoom.bounds.maxX) / 2;
+      const centerZ = (deptRoom.bounds.minZ + deptRoom.bounds.maxZ) / 2;
+      const offsetX = ((fallbackIndex % 3) - 1) * 1.4;
+      const offsetZ = (Math.floor(fallbackIndex / 3) % 2) * 1.3;
+      return {
+        floor: deptRoom.floor,
+        position: [centerX + offsetX, getFloorY(deptRoom.floor), centerZ + offsetZ],
+        rotationY: 0,
+        baseAnim: mapAgentStatusToVisuals(agent.status, false).animation,
+        isSeated: false,
+      };
+    }
   }
 
   return {
@@ -453,7 +471,7 @@ export function mapAgentStatusToVisuals(
       };
     case 'waiting':
       return {
-        animation: hasWorkstation ? 'sitting' : 'standing',
+        animation: 'thinking',
         expression: 'thinking',
         emote: 'waiting',
       };

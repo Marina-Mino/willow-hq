@@ -28,6 +28,16 @@ export type DepartmentId =
   | 'executive'
   | 'executive_support';
 
+export const FLOOR2_DEPARTMENT_IDS: readonly DepartmentId[] = [
+  'research',
+  'development',
+  'content',
+  'marketing',
+  'admin',
+  'operations',
+  'expansion',
+] as const;
+
 /**
  * Standardized observable agent statuses shared across all runtimes.
  */
@@ -41,6 +51,12 @@ export type AgentStatus =
   | 'offline';
 
 export type ConnectionState = 'connected' | 'disconnected' | 'simulated';
+
+export type BackendConnectionStatus =
+  | 'connecting'
+  | 'live'
+  | 'reconnecting'
+  | 'offline_simulated';
 
 export type RuntimeType = 'simulated' | 'hermes' | 'python-worker' | 'custom';
 
@@ -134,9 +150,9 @@ export interface Agent {
   /** Execution runtime (kept separate from model provider). */
   runtimeType: RuntimeType;
   /** Optional model provider safe to display (e.g., 'gemini', 'openrouter'). */
-  modelProvider?: string;
+  modelProvider?: string | null;
   /** Optional model identifier safe to display. */
-  modelId?: string;
+  modelId?: string | null;
 
   capabilities: string[];
   status: AgentStatus;
@@ -144,28 +160,33 @@ export interface Agent {
    * Optional fine-grained observable stage (e.g., 'researching', 'editing')
    * populated only when supported by runtime events or simulated fixtures.
    */
-  observableActivity?: string;
+  observableActivity?: string | null;
   currentTaskId: string | null;
   lastHeartbeatAt: string | null;
   connectionState: ConnectionState;
   /** Explicit flag so the UI always labels simulated employees honestly. */
   isSimulated: boolean;
+  metadata?: Record<string, unknown>;
 }
 
 export interface Task {
   id: string;
   title: string;
   description: string;
+  departmentId?: DepartmentId | null;
+  requiredCapabilities?: string[];
   assignedAgentId: string | null;
   status: TaskStatus;
   priority: TaskPriority;
   createdAt: string;
   startedAt: string | null;
   completedAt: string | null;
-  progressPercent?: number;
-  outputSummary?: string;
-  errorMessage?: string;
+  progressPercent?: number | null;
+  outputSummary?: string | null;
+  outputDetail?: string | null;
+  errorMessage?: string | null;
   isSimulated: boolean;
+  metadata?: Record<string, unknown>;
 }
 
 export type OfficeEventType =
@@ -179,16 +200,30 @@ export type OfficeEventType =
   | 'task.started'
   | 'task.progress'
   | 'task.completed'
-  | 'task.failed';
+  | 'task.failed'
+  | 'task.cancelled';
+
+export interface OfficeEventPayload {
+  agent?: Agent | null;
+  task?: Task | null;
+  unregistered?: boolean;
+  reason?: string;
+  previousStatus?: AgentStatus;
+  status?: AgentStatus;
+  previousWorkstationId?: string | null;
+  workstationId?: string | null;
+  [key: string]: unknown;
+}
 
 export interface OfficeEvent {
   id: string;
   type: OfficeEventType;
   timestamp: string;
-  agentId?: string;
-  taskId?: string;
+  agentId?: string | null;
+  taskId?: string | null;
   summary: string;
   isSimulated: boolean;
+  payload?: OfficeEventPayload | null;
 }
 
 export interface OfficeSnapshot {
@@ -199,4 +234,47 @@ export interface OfficeSnapshot {
   tasks: Task[];
   recentEvents: OfficeEvent[];
   isSimulated: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 Mutation Inputs (safe frontend -> FastAPI backend contracts)
+// ---------------------------------------------------------------------------
+
+export interface RegisterAgentInput {
+  id?: string;
+  displayName: string;
+  role: string;
+  description?: string;
+  departmentId: DepartmentId;
+  workstationId?: string | null;
+  autoAssignWorkstation?: boolean;
+  runtimeType?: RuntimeType;
+  modelProvider?: string | null;
+  modelId?: string | null;
+  capabilities?: string[];
+  status?: AgentStatus;
+  observableActivity?: string | null;
+}
+
+export interface CreateTaskInput {
+  title: string;
+  description?: string;
+  departmentId?: DepartmentId | null;
+  requiredCapabilities?: string[];
+  assignedAgentId?: string | null;
+  priority?: TaskPriority;
+}
+
+export interface UpdateTaskInput {
+  title?: string;
+  description?: string;
+  assignedAgentId?: string | null;
+  updateAssignedAgent?: boolean;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  progressPercent?: number;
+  observableActivity?: string;
+  outputSummary?: string;
+  outputDetail?: string;
+  errorMessage?: string;
 }

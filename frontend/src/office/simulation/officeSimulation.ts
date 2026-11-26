@@ -320,7 +320,20 @@ const STAFF_ROUTINES: Record<string, RoutineStop[]> = {
 // Shared module-level runtime registry so both 3D avatars and Inspector Close-Up Camera stay 100% synced
 const roamerRuntimes = new Map<string, RoamerRuntime>();
 const livePoseRegistry = new Map<string, LiveAgentSimState>();
+const celebratingUntil = new Map<string, number>();
 let lastEventEmitAt = 0;
+
+/**
+ * Triggers a brief joyful celebration emote when a real AI agent completes a task.
+ * Lives outside React state so 3D frames stay allocation-free.
+ */
+export function triggerAgentCelebration(agentId: string, durationMs = 4500): void {
+  celebratingUntil.set(agentId, Date.now() + durationMs);
+}
+
+export function clearAgentCelebration(agentId: string): void {
+  celebratingUntil.delete(agentId);
+}
 
 function normalizeAngleDelta(from: number, to: number): number {
   let diff = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -329,6 +342,7 @@ function normalizeAngleDelta(from: number, to: number): number {
 }
 
 function ensureRoamerRuntime(agent: Agent): RoamerRuntime | null {
+  if (!agent.isSimulated) return null;
   const routine = STAFF_ROUTINES[agent.id];
   if (!routine || routine.length === 0) return null;
 
@@ -377,11 +391,65 @@ function computeStationedAgentLiveState(
 ): LiveAgentSimState {
   const base = computeAgentWorldPose(agent, workstations, index);
 
+  // Real backend agents strictly obey truthful backend status & connectionState (no fake cycles!)
+  if (!agent.isSimulated) {
+    const isOffline = agent.status === 'offline' || agent.connectionState === 'disconnected';
+    if (isOffline) {
+      const visuals = mapAgentStatusToVisuals('offline', base.isSeated);
+      return {
+        agentId: agent.id,
+        floor: base.floor,
+        position: base.position,
+        rotationY: base.rotationY,
+        animation: visuals.animation,
+        expression: visuals.expression,
+        emote: visuals.emote,
+        activityLabel: agent.observableActivity || 'Offline',
+        isSeated: base.isSeated,
+        isWalking: false,
+      };
+    }
+
+    const celebrateExp = celebratingUntil.get(agent.id);
+    if (celebrateExp && Date.now() < celebrateExp && agent.status === 'idle') {
+      const visuals = getExpressionAndEmoteForAnimation('celebrating');
+      return {
+        agentId: agent.id,
+        floor: base.floor,
+        position: base.position,
+        rotationY: base.rotationY,
+        animation: 'celebrating',
+        expression: visuals.expression,
+        emote: visuals.emote,
+        activityLabel: 'Task completed!',
+        isSeated: base.isSeated,
+        isWalking: false,
+      };
+    }
+    if (celebrateExp && (Date.now() >= celebrateExp || agent.status !== 'idle')) {
+      celebratingUntil.delete(agent.id);
+    }
+
+    const visuals = mapAgentStatusToVisuals(agent.status, base.isSeated);
+    return {
+      agentId: agent.id,
+      floor: base.floor,
+      position: base.position,
+      rotationY: base.rotationY,
+      animation: visuals.animation,
+      expression: visuals.expression,
+      emote: visuals.emote,
+      activityLabel: agent.observableActivity || agent.status,
+      isSeated: base.isSeated,
+      isWalking: false,
+    };
+  }
+
   let animation: CharacterAnimation = base.baseAnim;
   let activityLabel = agent.observableActivity ?? agent.status;
 
   // Give stationed simulated staff natural micro-routines (typing, greeting visitors, brief stretches)
-  if (agent.isSimulated && base.isSeated) {
+  if (base.isSeated) {
     if (agent.id === 'agent-receptionist-01') {
       if (receptionVisitorNearby) {
         animation = 'waving';
@@ -550,14 +618,25 @@ export function stepOfficeSimulation(
     });
   }
 
-  // Update stationed agents (Receptionist, PA 01, and any future seated AI agents)
+  // Update stationed agents (Receptionist, PA 01, and all real Floor 2 AI employees)
+  const activeIds = new Set<string>();
   for (let i = 0; i < agents.length; i += 1) {
     const agent = agents[i];
-    if (STAFF_ROUTINES[agent.id]) continue;
+    activeIds.add(agent.id);
+    if (agent.isSimulated && STAFF_ROUTINES[agent.id]) continue;
     livePoseRegistry.set(
       agent.id,
       computeStationedAgentLiveState(agent, workstations, elapsedSec, i, receptionVisitorNearby),
     );
+  }
+
+  // Clean up poses for unregistered agents so removed entries never linger
+  for (const key of livePoseRegistry.keys()) {
+    if (!activeIds.has(key)) {
+      livePoseRegistry.delete(key);
+      roamerRuntimes.delete(key);
+      celebratingUntil.delete(key);
+    }
   }
 }
 
@@ -570,7 +649,7 @@ export function getLiveSimState(agentId: string): LiveAgentSimState | undefined 
  * Falls back cleanly to static computeAgentWorldPose before the first animation frame.
  */
 export function getLiveAgentPose(
-  agent: Pick<Agent, 'id' | 'status' | 'workstationId'>,
+  agent: Pick<Agent, 'id' | 'status' | 'workstationId'> & { departmentId?: Agent['departmentId'] },
   workstations: Workstation[],
   fallbackIndex = 0,
 ): AgentWorldPose {

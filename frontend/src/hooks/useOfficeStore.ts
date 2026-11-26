@@ -1,13 +1,21 @@
 import { create } from 'zustand';
 import type {
   Agent,
+  AgentStatus,
+  BackendConnectionStatus,
+  CreateTaskInput,
   Department,
+  DepartmentId,
   FloorNumber,
   FloorViewMode,
   InteractionMode,
   OfficeEvent,
+  OfficeSnapshot,
+  RegisterAgentInput,
   RoomDefinition,
   Task,
+  TaskPriority,
+  TaskStatus,
   Workstation,
 } from '../agents/types';
 import {
@@ -22,7 +30,12 @@ import {
   getAppearanceForAgent,
 } from '../office/characters/characterTypes';
 import { ambientAudioEngine } from '../office/simulation/ambientAudio';
+import {
+  clearAgentCelebration,
+  triggerAgentCelebration,
+} from '../office/simulation/officeSimulation';
 import { sfxEngine } from '../office/simulation/sfxEngine';
+import { ApiOfficeDataSource } from '../services/apiDataSource';
 import type { OfficeDataSource } from '../services/dataSource';
 import { SimulatedOfficeDataSource } from '../services/simulatedDataSource';
 
@@ -32,7 +45,7 @@ export type SelectedTarget =
   | { type: 'room'; id: string }
   | null;
 
-export type ActiveHudDrawer = 'none' | 'places' | 'staff';
+export type ActiveHudDrawer = 'none' | 'places' | 'staff' | 'tasks';
 
 export interface NearbyInteractable {
   type: 'agent' | 'workstation' | 'room';
@@ -56,6 +69,8 @@ interface OfficeState {
   recentEvents: OfficeEvent[];
   isSimulated: boolean;
   isLoading: boolean;
+  backendStatus: BackendConnectionStatus;
+  backendError: string | null;
 
   interactionMode: InteractionMode;
   activeFloorView: FloorViewMode;
@@ -74,9 +89,15 @@ interface OfficeState {
   elevatorCurrentY: number;
   isPlayerNearElevator: boolean;
 
-  // Stage 6 cute game UI, collapsible side menu & interactive chair seating
+  // Cozy game UI, collapsible side menu, inspector & Phase 2 modal drafts
   sideMenuOpen: boolean;
   activeDrawer: ActiveHudDrawer;
+  tasksModalTab: 'queue' | 'new';
+  taskDraftTargetAgentId: string | null;
+  taskDraftDepartmentId: DepartmentId | null;
+  staffRegisterOpen: boolean;
+  registerDraftDepartmentId: DepartmentId | null;
+  registerDraftWorkstationId: string | null;
   selectedTarget: SelectedTarget;
   inspectorExpanded: boolean;
   nearbyInteractable: NearbyInteractable | null;
@@ -91,6 +112,7 @@ interface OfficeState {
   playerTeleportTarget: PlayerTeleportTarget | null;
 
   initialize: (dataSource?: OfficeDataSource) => Promise<() => void>;
+  reconnectBackend: () => Promise<boolean>;
   setInteractionMode: (mode: InteractionMode) => void;
   setActiveFloorView: (floor: FloorViewMode) => void;
   setPlayerFloor: (floor: FloorNumber) => void;
@@ -103,6 +125,13 @@ interface OfficeState {
   setAmbientVolume: (volume: number) => void;
   setActiveDrawer: (drawer: ActiveHudDrawer, silent?: boolean) => void;
   toggleDrawer: (drawer: Exclude<ActiveHudDrawer, 'none'>) => void;
+  setTasksModalTab: (tab: 'queue' | 'new') => void;
+  setStaffRegisterOpen: (open: boolean) => void;
+  openTaskComposerForAgent: (agentId: string) => void;
+  openRegisterAgentForDesk: (
+    departmentId: DepartmentId,
+    workstationId?: string | null,
+  ) => void;
   setInspectorExpanded: (expanded: boolean) => void;
   setAgentPreviewAnimation: (agentId: string, animation: CharacterAnimation | null) => void;
   focusCameraOn: (position: [number, number, number], lookAt: [number, number, number]) => void;
@@ -121,10 +150,119 @@ interface OfficeState {
   standUp: () => void;
   toggleActivityPanel: () => void;
   applyEvent: (event: OfficeEvent) => void;
+
+  // Live backend mutations (Phase 2)
+  registerAgent: (input: RegisterAgentInput) => Promise<Agent>;
+  updateAgentStatus: (
+    agentId: string,
+    status: AgentStatus,
+    observableActivity?: string,
+  ) => Promise<Agent>;
+  disconnectAgent: (agentId: string, reason?: string) => Promise<Agent>;
+  unregisterAgent: (agentId: string) => Promise<Agent>;
+  createTask: (input: CreateTaskInput) => Promise<Task>;
+  assignTask: (taskId: string, agentId: string | null) => Promise<Task>;
+  cancelTask: (taskId: string) => Promise<Task>;
 }
 
-const defaultDataSource = new SimulatedOfficeDataSource();
+const TASK_STATUS_RANK: Record<TaskStatus, number> = {
+  in_progress: 0,
+  queued: 1,
+  completed: 2,
+  failed: 3,
+  cancelled: 4,
+};
+
+const TASK_PRIORITY_RANK: Record<TaskPriority, number> = {
+  urgent: 0,
+  high: 1,
+  normal: 2,
+  low: 3,
+};
+
+function sortTasks(tasks: Task[]): Task[] {
+  return [...tasks].sort((a, b) => {
+    const statusDiff = TASK_STATUS_RANK[a.status] - TASK_STATUS_RANK[b.status];
+    if (statusDiff !== 0) return statusDiff;
+    const prioDiff = TASK_PRIORITY_RANK[a.priority] - TASK_PRIORITY_RANK[b.priority];
+    if (prioDiff !== 0) return prioDiff;
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+}
+
+function upsertAgent(agents: Agent[], incoming: Agent): Agent[] {
+  const exists = agents.some((a) => a.id === incoming.id);
+  if (exists) {
+    return agents.map((a) => (a.id === incoming.id ? { ...a, ...incoming } : a));
+  }
+  // Keep real backend agents grouped neatly ahead of ambient simulated staff
+  if (!incoming.isSimulated) {
+    const firstSimIndex = agents.findIndex((a) => a.isSimulated);
+    if (firstSimIndex === -1) return [...agents, incoming];
+    return [
+      ...agents.slice(0, firstSimIndex),
+      incoming,
+      ...agents.slice(firstSimIndex),
+    ];
+  }
+  return [...agents, incoming];
+}
+
+function syncWorkstationsForAgent(
+  workstations: Workstation[],
+  agent: Agent,
+  removed = false,
+): Workstation[] {
+  return workstations.map((ws) => {
+    if (removed) {
+      return ws.assignedAgentId === agent.id ? { ...ws, assignedAgentId: null } : ws;
+    }
+    if (agent.workstationId && ws.id === agent.workstationId) {
+      return { ...ws, assignedAgentId: agent.id };
+    }
+    if (ws.assignedAgentId === agent.id && ws.id !== agent.workstationId) {
+      return { ...ws, assignedAgentId: null };
+    }
+    return ws;
+  });
+}
+
+function upsertTask(tasks: Task[], incoming: Task): Task[] {
+  const exists = tasks.some((t) => t.id === incoming.id);
+  const next = exists
+    ? tasks.map((t) => (t.id === incoming.id ? { ...t, ...incoming } : t))
+    : [incoming, ...tasks];
+  return sortTasks(next);
+}
+
+function prependUniqueEvent(events: OfficeEvent[], incoming: OfficeEvent): OfficeEvent[] {
+  const filtered = events.filter((e) => e.id !== incoming.id);
+  return [incoming, ...filtered].slice(0, 50);
+}
+
+let activeDataSource: OfficeDataSource = new SimulatedOfficeDataSource();
+let activeUnsubscribe: (() => void) | null = null;
 let focusNonce = 0;
+
+function applySnapshotState(
+  set: (partial: Partial<OfficeState>) => void,
+  snapshot: OfficeSnapshot,
+  backendStatus: BackendConnectionStatus,
+  backendError: string | null = null,
+) {
+  set({
+    departments: snapshot.departments,
+    rooms: snapshot.rooms,
+    workstations: snapshot.workstations,
+    agents: snapshot.agents,
+    tasks: sortTasks(snapshot.tasks),
+    recentEvents: snapshot.recentEvents,
+    isSimulated: snapshot.isSimulated,
+    isLoading: false,
+    backendStatus,
+    backendError,
+  });
+}
 
 export const useOfficeStore = create<OfficeState>((set, get) => ({
   departments: [],
@@ -135,6 +273,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   recentEvents: [],
   isSimulated: true,
   isLoading: true,
+  backendStatus: 'connecting',
+  backendError: null,
 
   interactionMode: 'management',
   activeFloorView: 'all',
@@ -154,6 +294,12 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   sideMenuOpen: true,
   activeDrawer: 'none',
+  tasksModalTab: 'queue',
+  taskDraftTargetAgentId: null,
+  taskDraftDepartmentId: null,
+  staffRegisterOpen: false,
+  registerDraftDepartmentId: null,
+  registerDraftWorkstationId: null,
   selectedTarget: null,
   inspectorExpanded: false,
   nearbyInteractable: null,
@@ -163,25 +309,102 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   cameraFocusTarget: null,
   playerTeleportTarget: null,
 
-  initialize: async (dataSource = defaultDataSource) => {
-    set({ isLoading: true });
-    const snapshot = await dataSource.getSnapshot();
-    set({
-      departments: snapshot.departments,
-      rooms: snapshot.rooms,
-      workstations: snapshot.workstations,
-      agents: snapshot.agents,
-      tasks: snapshot.tasks,
-      recentEvents: snapshot.recentEvents,
-      isSimulated: snapshot.isSimulated,
-      isLoading: false,
-    });
+  initialize: async (explicitSource) => {
+    if (activeUnsubscribe) {
+      activeUnsubscribe();
+      activeUnsubscribe = null;
+    }
 
-    const unsubscribe = dataSource.subscribe((event) => {
-      get().applyEvent(event);
-    });
+    set({ isLoading: true, backendStatus: 'connecting', backendError: null });
 
-    return unsubscribe;
+    let chosenSource: OfficeDataSource;
+    let snapshot: OfficeSnapshot;
+    let status: BackendConnectionStatus;
+    let errorMsg: string | null = null;
+
+    if (explicitSource) {
+      chosenSource = explicitSource;
+      snapshot = await explicitSource.getSnapshot();
+      status = explicitSource.mode === 'backend' ? 'live' : 'offline_simulated';
+    } else {
+      const apiSource = new ApiOfficeDataSource();
+      try {
+        snapshot = await apiSource.getSnapshot();
+        chosenSource = apiSource;
+        status = 'live';
+      } catch (err) {
+        const simSource = new SimulatedOfficeDataSource();
+        snapshot = await simSource.getSnapshot();
+        chosenSource = simSource;
+        status = 'offline_simulated';
+        errorMsg =
+          err instanceof Error ? err.message : 'Backend unavailable — running in simulated mode';
+      }
+    }
+
+    activeDataSource = chosenSource;
+    applySnapshotState(set, snapshot, status, errorMsg);
+
+    const unsubscribe = chosenSource.subscribe(
+      (event) => {
+        get().applyEvent(event);
+      },
+      {
+        onConnectionChange: (nextStatus) => {
+          set({
+            backendStatus: nextStatus,
+            isSimulated: nextStatus === 'offline_simulated',
+          });
+        },
+        onResyncSnapshot: (freshSnapshot) => {
+          applySnapshotState(set, freshSnapshot, 'live', null);
+        },
+      },
+    );
+
+    activeUnsubscribe = unsubscribe;
+    return () => {
+      if (activeUnsubscribe === unsubscribe) {
+        activeUnsubscribe = null;
+      }
+      unsubscribe();
+    };
+  },
+
+  reconnectBackend: async () => {
+    set({ backendStatus: 'connecting', backendError: null });
+    const apiSource = new ApiOfficeDataSource();
+    try {
+      const snapshot = await apiSource.getSnapshot();
+      if (activeUnsubscribe) {
+        activeUnsubscribe();
+        activeUnsubscribe = null;
+      }
+      activeDataSource = apiSource;
+      applySnapshotState(set, snapshot, 'live', null);
+      activeUnsubscribe = apiSource.subscribe(
+        (event) => {
+          get().applyEvent(event);
+        },
+        {
+          onConnectionChange: (nextStatus) => {
+            set({
+              backendStatus: nextStatus,
+              isSimulated: nextStatus === 'offline_simulated',
+            });
+          },
+          onResyncSnapshot: (freshSnapshot) => {
+            applySnapshotState(set, freshSnapshot, 'live', null);
+          },
+        },
+      );
+      sfxEngine.playUiPopOpen();
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Backend still unreachable';
+      set({ backendStatus: 'offline_simulated', backendError: msg });
+      return false;
+    }
   },
 
   setInteractionMode: (mode) =>
@@ -291,6 +514,13 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       activeDrawer: drawer,
       showActivityPanel: drawer === 'staff',
       ...(drawer !== 'none' ? { inspectorExpanded: false } : {}),
+      ...(drawer === 'none'
+        ? {
+            staffRegisterOpen: false,
+            registerDraftWorkstationId: null,
+            registerDraftDepartmentId: null,
+          }
+        : {}),
     });
   },
 
@@ -306,8 +536,38 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         activeDrawer: next,
         showActivityPanel: next === 'staff',
         ...(next !== 'none' ? { inspectorExpanded: false } : {}),
+        ...(next === 'tasks' ? { tasksModalTab: 'queue' } : {}),
       };
     }),
+
+  setTasksModalTab: (tab) => set({ tasksModalTab: tab }),
+
+  setStaffRegisterOpen: (open) => set({ staffRegisterOpen: open }),
+
+  openTaskComposerForAgent: (agentId) => {
+    const agent = get().agents.find((a) => a.id === agentId);
+    sfxEngine.playUiWhoosh(true);
+    set({
+      activeDrawer: 'tasks',
+      showActivityPanel: false,
+      tasksModalTab: 'new',
+      taskDraftTargetAgentId: agentId,
+      taskDraftDepartmentId: agent?.departmentId ?? null,
+      inspectorExpanded: false,
+    });
+  },
+
+  openRegisterAgentForDesk: (departmentId, workstationId = null) => {
+    sfxEngine.playUiWhoosh(true);
+    set({
+      activeDrawer: 'staff',
+      showActivityPanel: true,
+      staffRegisterOpen: true,
+      registerDraftDepartmentId: departmentId,
+      registerDraftWorkstationId: workstationId,
+      inspectorExpanded: false,
+    });
+  },
 
   setInspectorExpanded: (expanded) => {
     if (get().inspectorExpanded !== expanded) {
@@ -345,7 +605,6 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     const floorY = getFloorY(room.floor);
 
     if (state.interactionMode === 'exploration') {
-      // Find a furniture-safe waypoint inside this room (or cleanly near its door)
       const wp = NAVIGATION_WAYPOINTS.find((w) => w.roomId === room.id);
       const safePos: [number, number, number] = wp
         ? [...wp.position]
@@ -366,7 +625,6 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       return;
     }
 
-    // Smooth cinematic bird's-eye framing right onto the chosen room!
     const dist = Math.max(12, Math.min(20, Math.max(dims.width, dims.depth) * 1.12));
     focusNonce += 1;
     set({
@@ -408,7 +666,6 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     }
   },
 
-  // Always opens compact mini-popup by default so accidental clicks never cover the screen!
   selectAgent: (agentId, expanded = false) => {
     sfxEngine.playUiPopOpen();
     set({
@@ -484,18 +741,219 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   applyEvent: (event) =>
     set((state) => {
-      const agents =
-        event.type === 'agent.heartbeat' && event.agentId
-          ? state.agents.map((agent) =>
-              agent.id === event.agentId
-                ? { ...agent, lastHeartbeatAt: event.timestamp }
-                : agent,
-            )
-          : state.agents;
+      let agents = state.agents;
+      let workstations = state.workstations;
+      let tasks = state.tasks;
+      let selectedTarget = state.selectedTarget;
+      const payload = event.payload ?? null;
+      const payloadAgent = payload?.agent ?? null;
+      const payloadTask = payload?.task ?? null;
+
+      switch (event.type) {
+        case 'agent.registered':
+        case 'agent.reconnected': {
+          if (payloadAgent) {
+            agents = upsertAgent(agents, payloadAgent);
+            workstations = syncWorkstationsForAgent(workstations, payloadAgent);
+          } else if (event.agentId) {
+            agents = agents.map((a) =>
+              a.id === event.agentId
+                ? {
+                    ...a,
+                    connectionState: a.isSimulated ? 'simulated' : 'connected',
+                    lastHeartbeatAt: event.timestamp,
+                  }
+                : a,
+            );
+          }
+          break;
+        }
+
+        case 'agent.status_changed': {
+          if (payloadAgent) {
+            if (payloadAgent.status !== 'idle') {
+              clearAgentCelebration(payloadAgent.id);
+            }
+            agents = upsertAgent(agents, payloadAgent);
+            workstations = syncWorkstationsForAgent(workstations, payloadAgent);
+          } else if (event.agentId && payload?.status) {
+            agents = agents.map((a) =>
+              a.id === event.agentId ? { ...a, status: payload.status! } : a,
+            );
+          }
+          break;
+        }
+
+        case 'agent.heartbeat': {
+          if (payloadAgent) {
+            agents = upsertAgent(agents, {
+              ...payloadAgent,
+              lastHeartbeatAt: event.timestamp,
+            });
+          } else if (event.agentId) {
+            agents = agents.map((a) =>
+              a.id === event.agentId ? { ...a, lastHeartbeatAt: event.timestamp } : a,
+            );
+          }
+          break;
+        }
+
+        case 'agent.disconnected': {
+          if (payload?.unregistered && event.agentId) {
+            const existing = agents.find((a) => a.id === event.agentId);
+            agents = agents.filter((a) => a.id !== event.agentId);
+            if (existing) {
+              workstations = syncWorkstationsForAgent(workstations, existing, true);
+            }
+            if (selectedTarget?.type === 'agent' && selectedTarget.id === event.agentId) {
+              selectedTarget = null;
+            }
+          } else if (payloadAgent) {
+            clearAgentCelebration(payloadAgent.id);
+            agents = upsertAgent(agents, payloadAgent);
+            workstations = syncWorkstationsForAgent(workstations, payloadAgent);
+          } else if (event.agentId) {
+            clearAgentCelebration(event.agentId);
+            agents = agents.map((a) =>
+              a.id === event.agentId
+                ? {
+                    ...a,
+                    status: 'offline',
+                    connectionState: a.isSimulated ? 'simulated' : 'disconnected',
+                    observableActivity: payload?.reason ?? 'Offline',
+                  }
+                : a,
+            );
+          }
+          break;
+        }
+
+        case 'task.created':
+        case 'task.assigned':
+        case 'task.started':
+        case 'task.progress':
+        case 'task.completed':
+        case 'task.failed':
+        case 'task.cancelled': {
+          if (payloadTask) {
+            tasks = upsertTask(tasks, payloadTask);
+          }
+          if (payloadAgent) {
+            agents = upsertAgent(agents, payloadAgent);
+            workstations = syncWorkstationsForAgent(workstations, payloadAgent);
+          }
+          if (event.type === 'task.completed' && event.agentId && !event.isSimulated) {
+            triggerAgentCelebration(event.agentId, 4500);
+          } else if (
+            (event.type === 'task.started' || event.type === 'task.failed') &&
+            event.agentId
+          ) {
+            clearAgentCelebration(event.agentId);
+          }
+          break;
+        }
+      }
 
       return {
         agents,
-        recentEvents: [event, ...state.recentEvents].slice(0, 30),
+        workstations,
+        tasks,
+        selectedTarget,
+        recentEvents: prependUniqueEvent(state.recentEvents, event),
       };
     }),
+
+  // -------------------------------------------------------------------------
+  // Phase 2 Live Backend Mutations
+  // -------------------------------------------------------------------------
+
+  registerAgent: async (input) => {
+    if (!activeDataSource.registerAgent) {
+      throw new Error('Connect to the Willow HQ backend to register live AI agents.');
+    }
+    const agent = await activeDataSource.registerAgent(input);
+    set((state) => ({
+      agents: upsertAgent(state.agents, agent),
+      workstations: syncWorkstationsForAgent(state.workstations, agent),
+    }));
+    sfxEngine.playUiPopOpen();
+    return agent;
+  },
+
+  updateAgentStatus: async (agentId, status, observableActivity) => {
+    if (!activeDataSource.updateAgentStatus) {
+      throw new Error('Backend not connected.');
+    }
+    const agent = await activeDataSource.updateAgentStatus(agentId, status, observableActivity);
+    set((state) => ({
+      agents: upsertAgent(state.agents, agent),
+      workstations: syncWorkstationsForAgent(state.workstations, agent),
+    }));
+    return agent;
+  },
+
+  disconnectAgent: async (agentId, reason) => {
+    if (!activeDataSource.disconnectAgent) {
+      throw new Error('Backend not connected.');
+    }
+    const agent = await activeDataSource.disconnectAgent(agentId, reason);
+    set((state) => ({
+      agents: upsertAgent(state.agents, agent),
+      workstations: syncWorkstationsForAgent(state.workstations, agent),
+    }));
+    return agent;
+  },
+
+  unregisterAgent: async (agentId) => {
+    if (!activeDataSource.unregisterAgent) {
+      throw new Error('Backend not connected.');
+    }
+    const removed = await activeDataSource.unregisterAgent(agentId);
+    set((state) => ({
+      agents: state.agents.filter((a) => a.id !== agentId),
+      workstations: syncWorkstationsForAgent(state.workstations, removed, true),
+      selectedTarget:
+        state.selectedTarget?.type === 'agent' && state.selectedTarget.id === agentId
+          ? null
+          : state.selectedTarget,
+    }));
+    sfxEngine.playUiPopClose();
+    return removed;
+  },
+
+  createTask: async (input) => {
+    if (!activeDataSource.createTask) {
+      throw new Error('Connect to the Willow HQ backend to dispatch live tasks.');
+    }
+    const task = await activeDataSource.createTask(input);
+    set((state) => ({
+      tasks: upsertTask(state.tasks, task),
+    }));
+    sfxEngine.playUiPopOpen();
+    return task;
+  },
+
+  assignTask: async (taskId, agentId) => {
+    if (!activeDataSource.assignTask) {
+      throw new Error('Backend not connected.');
+    }
+    const task = await activeDataSource.assignTask(taskId, agentId);
+    set((state) => ({
+      tasks: upsertTask(state.tasks, task),
+    }));
+    sfxEngine.playUiClick();
+    return task;
+  },
+
+  cancelTask: async (taskId) => {
+    if (!activeDataSource.cancelTask) {
+      throw new Error('Backend not connected.');
+    }
+    const task = await activeDataSource.cancelTask(taskId);
+    set((state) => ({
+      tasks: upsertTask(state.tasks, task),
+    }));
+    sfxEngine.playUiPopClose();
+    return task;
+  },
 }));

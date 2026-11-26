@@ -70,6 +70,13 @@ body,
     0 14px 32px rgba(49, 31, 18, 0.22);
 }
 
+.game-panel-berry {
+  border-color: #9b6bff;
+  box-shadow:
+    0 6px 0 rgba(115, 69, 214, 0.3),
+    0 14px 32px rgba(49, 31, 18, 0.22);
+}
+
 /* Playful tilted candy backing behind modal windows (signature Adopt Me touch!) */
 .game-backing {
   position: absolute;
@@ -152,11 +159,37 @@ body,
   --btn-lip: #0d8275;
 }
 
+.game-btn-berry {
+  background: linear-gradient(180deg, #b085ff 0%, #8c57ff 100%);
+  color: #ffffff;
+  --btn-lip: #6534cf;
+}
+
 .game-btn-cream {
   background: linear-gradient(180deg, #ffffff 0%, #fdf5e8 100%);
   color: var(--hq-cocoa);
   border: 2px solid #ecd9c2;
   --btn-lip: #d6bfa4;
+}
+
+/* Cozy rounded form inputs matching Adopt-Me cream cards */
+.game-input {
+  width: 100%;
+  border-radius: 14px;
+  border: 2px solid #ecd9c2;
+  background: #ffffff;
+  color: var(--hq-cocoa);
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 12px;
+  padding: 7px 11px;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.game-input:focus {
+  border-color: #9b6bff;
+  box-shadow: 0 0 0 3px rgba(155, 107, 255, 0.18);
 }
 
 /* Iconic Adopt-Me-style right-side sticker tile with white outline & colored ribbon label */

@@ -136,10 +136,13 @@ const LiveSimulatedAgent = memo(function LiveSimulatedAgent({
     }
 
     // Play realistic rhythmic keyboard typing clicks when this character is working/typing nearby!
+    const isAgentOffline =
+      !agent.isSimulated &&
+      (agent.status === 'offline' || agent.connectionState === 'disconnected');
     const currentAnim = previewOverride ?? live.animation;
     const audibleOnFloor =
       activeFloorView === 'all' ? live.floor <= maxVisibleFloor : live.floor === activeFloorView;
-    if (audibleOnFloor && currentAnim === 'typing') {
+    if (!isAgentOffline && audibleOnFloor && currentAnim === 'typing') {
       const dt = Math.min(delta, 0.08);
       typeTimerRef.current -= dt;
       if (typeTimerRef.current <= 0) {
@@ -167,18 +170,29 @@ const LiveSimulatedAgent = memo(function LiveSimulatedAgent({
 
   const appearance = useMemo(() => getAppearanceForAgent(agent), [agent]);
   const isVisible = discrete.floor <= maxVisibleFloor;
+  const isDisconnectedReal =
+    !agent.isSimulated &&
+    (agent.status === 'offline' || agent.connectionState === 'disconnected');
   const activeAnim = previewOverride ?? discrete.animation;
   const { expression, emote } = previewOverride
     ? getExpressionAndEmoteForAnimation(previewOverride)
     : { expression: discrete.expression, emote: discrete.emote };
 
-  const statusColor = STATUS_COLORS[agent.status];
+  const statusColor = isDisconnectedReal ? STATUS_COLORS.offline : STATUS_COLORS[agent.status];
   const showAgentBadge =
     isVisible &&
     (showRoomLabels || selectedAgentId === agent.id) &&
     (activeFloorView === 'all'
-      ? discrete.floor === 0 && !discrete.isSeated
+      ? (discrete.floor === 0 && !discrete.isSeated) || !agent.isSimulated
       : discrete.floor === activeFloorView);
+
+  const badgeTag = agent.isSimulated
+    ? ' · SIM'
+    : isDisconnectedReal
+      ? ' · OFFLINE'
+      : agent.modelProvider
+        ? ` · ${agent.modelProvider.toUpperCase()}`
+        : ' · LIVE';
 
   return (
     <group
@@ -196,7 +210,7 @@ const LiveSimulatedAgent = memo(function LiveSimulatedAgent({
           expression={expression}
           emote={emote}
           nameLabel={agent.displayName}
-          subLabel={`${discrete.activityLabel}${agent.isSimulated ? ' · SIM' : ''}`}
+          subLabel={`${discrete.activityLabel}${badgeTag}`}
           statusColor={statusColor}
           isSelected={selectedAgentId === agent.id}
           showLabel={showAgentBadge}
@@ -221,12 +235,20 @@ export const OfficeCharactersLayer = memo(function OfficeCharactersLayer({
 }: OfficeCharactersLayerProps) {
   const animationOverrides = useOfficeStore((s) => s.animationOverrides);
   const showRoomLabels = useOfficeStore((s) => s.showRoomLabels);
+  const isSimulated = useOfficeStore((s) => s.isSimulated);
   const applyEvent = useOfficeStore((s) => s.applyEvent);
   const maxVisibleFloor: FloorNumber = activeFloorView === 'all' ? 2 : activeFloorView;
 
   useFrame(({ clock }, delta) => {
     const elapsed = clock.getElapsedTime();
-    stepOfficeSimulation(agents, workstations, delta, elapsed, applyEvent);
+    // Only emit simulated roaming events into the feed when offline/simulated
+    stepOfficeSimulation(
+      agents,
+      workstations,
+      delta,
+      elapsed,
+      isSimulated ? applyEvent : undefined,
+    );
     updateAnimatedScreenTextures(elapsed);
   });
 

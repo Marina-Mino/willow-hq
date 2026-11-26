@@ -1,14 +1,42 @@
-import type { OfficeEvent, OfficeSnapshot } from '../agents/types';
+import type {
+  Agent,
+  AgentStatus,
+  BackendConnectionStatus,
+  CreateTaskInput,
+  OfficeEvent,
+  OfficeSnapshot,
+  RegisterAgentInput,
+  Task,
+} from '../agents/types';
 
 /**
  * Abstraction boundary between the frontend and data providers.
  *
  * Phase 1 uses a SimulatedOfficeDataSource.
- * Phase 2+ replaces it with an ApiOfficeDataSource (HTTP + WebSocket)
- * without requiring changes to 3D scene or UI components.
+ * Phase 2 connects ApiOfficeDataSource (HTTP + WebSocket /ws/office) with
+ * graceful fallback to SimulatedOfficeDataSource when the backend is offline.
  */
 export interface OfficeDataSource {
   readonly mode: 'simulated' | 'backend';
   getSnapshot(): Promise<OfficeSnapshot>;
-  subscribe(onEvent: (event: OfficeEvent) => void): () => void;
+  subscribe(
+    onEvent: (event: OfficeEvent) => void,
+    options?: {
+      onConnectionChange?: (status: BackendConnectionStatus) => void;
+      onResyncSnapshot?: (snapshot: OfficeSnapshot) => void;
+    },
+  ): () => void;
+
+  // Live backend mutations (implemented by ApiOfficeDataSource)
+  registerAgent?(input: RegisterAgentInput): Promise<Agent>;
+  updateAgentStatus?(
+    agentId: string,
+    status: AgentStatus,
+    observableActivity?: string,
+  ): Promise<Agent>;
+  disconnectAgent?(agentId: string, reason?: string): Promise<Agent>;
+  unregisterAgent?(agentId: string): Promise<Agent>;
+  createTask?(input: CreateTaskInput): Promise<Task>;
+  assignTask?(taskId: string, agentId: string | null): Promise<Task>;
+  cancelTask?(taskId: string): Promise<Task>;
 }

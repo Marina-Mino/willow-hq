@@ -3,6 +3,7 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Compass,
   Eye,
   MapPinned,
@@ -25,7 +26,7 @@ import { sfxEngine } from '../office/simulation/sfxEngine';
  * - Bright bubblegum-pink vertical chevron hide/show tab on the left edge (matches Adopt Me reference!)
  * - Compact utility icon column (Sound & Volume Changer, Office Ambience, Floating Stickers, Elevator)
  * - 2x2 big glossy white sticker tiles with colorful bottom ribbons
- *   (PLACES, STAFF, EXPLORE/MANAGE, SUNSET/DAY)
+ *   (PLACES, STAFF, EXPLORE/MANAGE, SUNSET/DAY) + berry TASKS & DISPATCH sticker bar
  */
 export function SideMenu() {
   const sideMenuOpen = useOfficeStore((s) => s.sideMenuOpen);
@@ -49,6 +50,11 @@ export function SideMenu() {
   const elevatorTargetFloor = useOfficeStore((s) => s.elevatorTargetFloor);
   const callElevator = useOfficeStore((s) => s.callElevator);
   const agents = useOfficeStore((s) => s.agents);
+  const tasks = useOfficeStore((s) => s.tasks);
+
+  const activeTaskCount = tasks.filter(
+    (t) => t.status === 'queued' || t.status === 'in_progress',
+  ).length;
 
   const [volumeOpen, setVolumeOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
@@ -383,6 +389,27 @@ export function SideMenu() {
                   </span>
                 </>
               )}
+            </button>
+
+            {/* TASKS & DISPATCH WIDE BERRY STICKER BAR */}
+            <button
+              type="button"
+              onClick={() => toggleDrawer('tasks')}
+              className={`game-sticker-tile col-span-2 !w-full !flex-row !items-center !justify-between gap-2 !px-2.5 !py-2 ${
+                activeDrawer === 'tasks' ? 'ring-3 ring-[#8C57FF]' : ''
+              }`}
+            >
+              {activeTaskCount > 0 && (
+                <span className="absolute -left-1.5 -top-1.5 flex h-5.5 min-w-5.5 items-center justify-center rounded-full border-2 border-white bg-[#8C57FF] px-1 font-display text-[10px] font-bold text-white shadow">
+                  {activeTaskCount}
+                </span>
+              )}
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#E5D5FF] to-[#C2A0FF] text-[#5B27C9]">
+                <ClipboardList className="h-5 w-5" strokeWidth={2.5} />
+              </div>
+              <span className="game-sticker-ribbon !mt-0 !w-auto flex-1 bg-gradient-to-b from-[#B085FF] to-[#8C57FF] !px-2.5 !py-1">
+                Tasks
+              </span>
             </button>
           </div>
         </div>
