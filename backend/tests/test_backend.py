@@ -857,4 +857,220 @@ def test_willow_prefix_aliases_for_reverse_proxies(tmp_path: Path) -> None:
             assert hello["kind"] == "hello"
 
 
+@pytest.mark.asyncio
+async def test_cachyos_hermes_source_proc_files_secrets_and_hint(tmp_path: Path) -> None:
+    """Verify read-only CachyOS Hermes detection: /proc, CPU delta, secret skipping, persona/skill & hint TTL."""
+    import json
+    import os
+    import time
+    from app.adapters.hermes_bridge import CachyOSHermesConfig, CachyOSHermesSource
+
+    proc_root = tmp_path / "proc"
+    proc_root.mkdir()
+    home_dir = tmp_path / "home"
+    hermes_dir = home_dir / ".hermes"
+    hermes_dir.mkdir(parents=True)
+
+    # 1. Self-bridge process in /proc must NEVER be falsely detected as Hermes Desktop!
+    self_proc = proc_root / "4242"
+    self_proc.mkdir()
+    (self_proc / "comm").write_text("python3\n", encoding="utf-8")
+    (self_proc / "cmdline").write_bytes(b"python3\x00-m\x00app.adapters.hermes_bridge\x00")
+    (self_proc / "stat").write_text("4242 (python3) S 1 1 1 0 -1 0 0 0 0 0 5 5 0 0\n", encoding="utf-8")
+
+    # Sensitive files inside ~/.hermes must NEVER be scanned or treated as activity
+    env_file = hermes_dir / ".env"
+    env_file.write_text("GOOGLE_API_KEY=super-secret-value\nAcademic Buddy arxiv\n", encoding="utf-8")
+    token_file = hermes_dir / "oauth_token.json"
+    token_file.write_text('{"token":"never-read","persona":"Tech Buddy"}', encoding="utf-8")
+
+    config = CachyOSHermesConfig(
+        home_dir=home_dir,
+        proc_root=proc_root,
+        active_window_sec=15.0,
+        hint_ttl_sec=60.0,
+    )
+    source = CachyOSHermesSource(config)
+
+    # Without Hermes Desktop running -> truthfully offline, 0 scanned non-secret files
+    diag_offline = source.inspect_diagnostics()
+    assert diag_offline["matchedProcesses"] == []
+    assert diag_offline["scannedNonSecretFiles"] == 0
+    assert diag_offline["observation"]["id"] == "hermes-daily-buddy"
+    assert diag_offline["observation"]["workstationId"] == "ws-ceo-pa-01"
+    assert diag_offline["observation"]["departmentId"] == "executive"
+    assert diag_offline["observation"]["isOnline"] is False
+    assert diag_offline["observation"]["status"] == "offline"
+
+    # 2. Start a synthetic Hermes Desktop process in /proc (old state file -> idle)
+    hermes_proc = proc_root / "7777"
+    hermes_proc.mkdir()
+    (hermes_proc / "comm").write_text("hermes-desktop\n", encoding="utf-8")
+    (hermes_proc / "cmdline").write_bytes(b"/usr/bin/hermes-desktop\x00--gateway\x00willow\x00")
+    (hermes_proc / "stat").write_text(
+        "7777 (hermes-desktop) S 1 1 1 0 -1 0 0 0 0 0 100 20 0 0\n", encoding="utf-8"
+    )
+
+    session_log = hermes_dir / "session.jsonl"
+    session_log.write_text('{"event":"boot","persona":"Daily Buddy"}\n', encoding="utf-8")
+    old_ts = time.time() - 120.0
+    os.utime(session_log, (old_ts, old_ts))
+
+    obs_idle = (await source.read_agents())[0]
+    assert obs_idle.is_online is True
+    assert obs_idle.status == "idle"
+    assert obs_idle.observable_activity == "Daily Buddy · Ready"
+    assert obs_idle.metadata["activePersona"] == "Daily Buddy"
+    assert obs_idle.metadata["detectedSkill"] is None
+
+    # 3. Fresh local file update with allowlisted persona & skill -> working!
+    session_log.write_text(
+        '{"event":"skill_run","persona":"Academic Buddy","skill":"arxiv"}\n',
+        encoding="utf-8",
+    )
+    obs_working = (await source.read_agents())[0]
+    assert obs_working.is_online is True
+    assert obs_working.status == "working"
+    assert obs_working.observable_activity == "Academic Buddy · arxiv"
+    assert obs_working.metadata["activePersona"] == "Academic Buddy"
+    assert obs_working.metadata["detectedSkill"] == "arxiv"
+
+    # 4. Make file old again, bump CPU jiffies delta -> still detects active working via CPU!
+    os.utime(session_log, (old_ts, old_ts))
+    (hermes_proc / "stat").write_text(
+        "7777 (hermes-desktop) R 1 1 1 0 -1 0 0 0 0 0 140 30 0 0\n", encoding="utf-8"
+    )
+    obs_cpu = (await source.read_agents())[0]
+    assert obs_cpu.is_online is True
+    assert obs_cpu.status == "working"
+
+    # 5. Fresh status hint file overrides persona/skill/activity cleanly; stale hint is ignored
+    hint_file = config.resolved_hint_file()
+    hint_file.parent.mkdir(parents=True, exist_ok=True)
+    hint_file.write_text(
+        json.dumps(
+            {
+                "status": "working",
+                "persona": "Tech Buddy",
+                "skill": "grounded-citations",
+                "activity": "Tech Buddy · Checking grounded-citations",
+            }
+        ),
+        encoding="utf-8",
+    )
+    obs_hint = (await source.read_agents())[0]
+    assert obs_hint.status == "working"
+    assert obs_hint.observable_activity == "Tech Buddy · Checking grounded-citations"
+    assert obs_hint.metadata["signalSource"] == "status_hint"
+
+    # Age hint past TTL -> ignored, falls back to /proc + files (idle since no CPU delta & old file)
+    stale_ts = time.time() - 300.0
+    os.utime(hint_file, (stale_ts, stale_ts))
+    obs_after_stale = (await source.read_agents())[0]
+    assert obs_after_stale.is_online is True
+    assert obs_after_stale.status == "idle"
+    assert obs_after_stale.metadata["signalSource"] == "proc+files"
+
+
+@pytest.mark.asyncio
+async def test_cachyos_hermes_bridge_daily_buddy_e2e_on_ceo_pa_desk(tmp_path: Path) -> None:
+    """Verify ReadOnlyHermesBridge seats Daily Buddy at F3 ws-ceo-pa-01 and handles offline/reconnect/404 cleanly."""
+    import os
+    import shutil
+    import time
+    from app.adapters.hermes_bridge import (
+        CachyOSHermesConfig,
+        CachyOSHermesSource,
+        ReadOnlyHermesBridge,
+    )
+
+    proc_root = tmp_path / "proc"
+    proc_root.mkdir()
+    home_dir = tmp_path / "home"
+    hermes_dir = home_dir / ".hermes"
+    hermes_dir.mkdir(parents=True)
+
+    # Start with Hermes Desktop running and idle
+    hermes_proc = proc_root / "8888"
+    hermes_proc.mkdir()
+    (hermes_proc / "comm").write_text("hermes-desktop\n", encoding="utf-8")
+    (hermes_proc / "cmdline").write_bytes(b"/usr/bin/hermes-desktop\x00")
+    (hermes_proc / "stat").write_text(
+        "8888 (hermes-desktop) S 1 1 1 0 -1 0 0 0 0 0 50 10 0 0\n", encoding="utf-8"
+    )
+
+    source = CachyOSHermesSource(
+        CachyOSHermesConfig(home_dir=home_dir, proc_root=proc_root, active_window_sec=15.0)
+    )
+
+    app = create_app(_make_settings(tmp_path), start_health_monitor=False)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with WillowBackendClient(base_url="http://test", transport=transport) as client:
+            bridge = ReadOnlyHermesBridge(source, client)
+
+            # Sync 1: Daily Buddy registers at ws-ceo-pa-01 (F3 Executive PA desk)
+            assert await bridge.sync_once() == 1
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+                db_agent = (await api.get("/api/agents/hermes-daily-buddy")).json()
+                assert db_agent["displayName"] == "Daily Buddy (Hermes)"
+                assert db_agent["departmentId"] == "executive"
+                assert db_agent["workstationId"] == "ws-ceo-pa-01"
+                assert db_agent["runtimeType"] == "hermes"
+                assert db_agent["modelProvider"] == "gemini"
+                assert db_agent["status"] == "idle"
+                assert db_agent["connectionState"] == "connected"
+                assert db_agent["metadata"]["bridgeMode"] == "read_only"
+
+                # Verify ws-ceo-master is still untouched and Floor 2 desks remain completely empty!
+                snap = (await api.get("/api/snapshot")).json()
+                ws_by_id = {w["id"]: w["assignedAgentId"] for w in snap["workstations"]}
+                assert ws_by_id["ws-ceo-pa-01"] == "hermes-daily-buddy"
+                assert ws_by_id["ws-ceo-master"] is None
+                assert ws_by_id["ws-research-01"] is None
+
+                # Sync 2: Hermes updates local activity file -> Daily Buddy transitions to working
+                (hermes_dir / "activity.log").write_text(
+                    "Work Buddy running competitor-news-monitor\n", encoding="utf-8"
+                )
+                await bridge.sync_once()
+                working = (await api.get("/api/agents/hermes-daily-buddy")).json()
+                assert working["status"] == "working"
+                assert working["observableActivity"] == "Work Buddy · competitor-news-monitor"
+
+                # Sync 3: User closes Hermes Desktop -> truthful offline (and repeated polls don't spam)
+                shutil.rmtree(hermes_proc)
+                await bridge.sync_once()
+                await bridge.sync_once()
+                offline = (await api.get("/api/agents/hermes-daily-buddy")).json()
+                assert offline["status"] == "offline"
+                assert offline["connectionState"] == "disconnected"
+                disc_events = (
+                    await api.get(
+                        "/api/events",
+                        params={"agentId": "hermes-daily-buddy", "type": "agent.disconnected"},
+                    )
+                ).json()
+                assert len(disc_events) == 1
+
+                # Sync 4: Delete agent from DB (simulating fresh DB restart), relaunch Hermes -> auto re-registers!
+                del_res = await api.delete("/api/agents/hermes-daily-buddy")
+                assert del_res.status_code == 200
+                hermes_proc.mkdir()
+                (hermes_proc / "comm").write_text("hermes-desktop\n", encoding="utf-8")
+                (hermes_proc / "cmdline").write_bytes(b"/usr/bin/hermes-desktop\x00")
+                (hermes_proc / "stat").write_text(
+                    "8888 (hermes-desktop) S 1 1 1 0 -1 0 0 0 0 0 50 10 0 0\n", encoding="utf-8"
+                )
+                old_ts = time.time() - 120.0
+                os.utime(hermes_dir / "activity.log", (old_ts, old_ts))
+
+                await bridge.sync_once()
+                recovered = (await api.get("/api/agents/hermes-daily-buddy")).json()
+                assert recovered["status"] == "idle"
+                assert recovered["connectionState"] == "connected"
+                assert recovered["workstationId"] == "ws-ceo-pa-01"
+
+
+
 

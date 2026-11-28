@@ -1,0 +1,28 @@
+# Systemd user service template for CachyOS / Arch Linux
+# Automatically mirrors your Hermes Desktop instance ("Daily Buddy") into Willow HQ
+# strictly READ-ONLY (zero LLM API quota, zero file mutations).
+#
+# Install steps:
+#   mkdir -p ~/.config/systemd/user
+#   cp backend/scripts/willow-hermes-bridge.service.example ~/.config/systemd/user/willow-hermes-bridge.service
+#   # Edit WorkingDirectory & ExecStart paths below to match your clone location, then run:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now willow-hermes-bridge.service
+#   journalctl --user -u willow-hermes-bridge.service -f
+
+[Unit]
+Description=Willow Headquarters Read-Only Hermes Bridge (Daily Buddy)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/willow-hq/backend
+Environment=WILLOW_BACKEND_URL=http://127.0.0.1:8000
+# If Willow HQ runs on another Tailscale machine, replace with its Tailscale IP:
+# Environment=WILLOW_BACKEND_URL=http://100.x.y.z:8000
+ExecStart=%h/willow-hq/backend/.venv/bin/python -m app.adapters.hermes_bridge
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

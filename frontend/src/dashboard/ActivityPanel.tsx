@@ -38,10 +38,12 @@ function formatEventTime(iso: string): string {
 
 function AgentRow({
   agent,
+  workstationFloor,
   onZoom,
   onInspect,
 }: {
   agent: Agent;
+  workstationFloor: number | null;
   onZoom: (agentId: string) => void;
   onInspect: (agentId: string) => void;
 }) {
@@ -53,10 +55,14 @@ function AgentRow({
       ? 'WR'
       : agent.id === 'agent-pa-01'
         ? 'PA'
-        : shortName.slice(0, 2).toUpperCase();
+        : agent.id === 'hermes-daily-buddy'
+          ? 'DB'
+          : shortName.slice(0, 2).toUpperCase();
   const badgeBg =
     agent.id === 'agent-receptionist-01' ? '#14B3A1' : appearance.topColor;
-  const floorLabel = `F${(live?.floor ?? (agent.isSimulated ? 0 : 1)) + 1}`;
+  const fallbackFloor =
+    workstationFloor ?? (agent.departmentId === 'executive' ? 2 : agent.isSimulated ? 0 : 1);
+  const floorLabel = `F${(live?.floor ?? fallbackFloor) + 1}`;
   const isOfflineReal =
     !agent.isSimulated &&
     (agent.status === 'offline' || agent.connectionState === 'disconnected');
@@ -233,9 +239,12 @@ export function ActivityPanel() {
       setDisplayName('');
       setWorkstationId('');
       setTab('staff');
-      // Immediately focus camera onto the newly spawned Floor 2 employee!
+      // Immediately focus camera onto the newly spawned AI employee's floor!
+      const assignedWs = registered.workstationId
+        ? workstations.find((w) => w.id === registered.workstationId)
+        : null;
       setInteractionMode('management');
-      setActiveFloorView(1);
+      setActiveFloorView(assignedWs ? assignedWs.floor : 1);
       selectAgent(registered.id, false);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to register agent.');
@@ -276,8 +285,8 @@ export function ActivityPanel() {
                 </div>
                 <p className="text-[10px] font-bold text-[#9C526D]">
                   {realAgents.length > 0
-                    ? `${realAgents.length} live AI employee${realAgents.length === 1 ? '' : 's'} on Floor 2 · ${simulatedAgents.length} ambient HQ staff`
-                    : 'Registered AI teams spawn into Floor 2 desks automatically'}
+                    ? `${realAgents.length} live AI employee${realAgents.length === 1 ? '' : 's'} in HQ · ${simulatedAgents.length} ambient HQ staff`
+                    : 'Registered AI teams spawn into Floor 2 desks & Daily Buddy takes F3 PA'}
                 </p>
               </div>
             </div>
@@ -344,7 +353,7 @@ export function ActivityPanel() {
                   <div className="mb-1.5 flex items-center justify-between px-1">
                     <span className="flex items-center gap-1 font-display text-[11px] font-bold uppercase tracking-wide text-[#147A40]">
                       <Bot className="h-3.5 w-3.5" />
-                      Floor 2 AI Employees ({realAgents.length})
+                      Live AI Employees ({realAgents.length})
                     </span>
                     {isLiveBackend && (
                       <button
@@ -359,22 +368,28 @@ export function ActivityPanel() {
                   {realAgents.length === 0 ? (
                     <div className="rounded-2xl border-2 border-dashed border-[#C5F3DA] bg-[#F2FFF7] p-3 text-center text-[11px] font-bold text-[#1A7342]">
                       {isLiveBackend
-                        ? 'Floor 2 has 16 starter desks ready — start a worker or click Add AI to spawn one!'
+                        ? 'Floor 2 has 16 starter desks ready (plus F3 PA for Daily Buddy) — start a worker or click Add AI!'
                         : 'Backend offline — start FastAPI to register live Hermes, Gemini, ChatGPT, or Claude workers.'}
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {realAgents.map((agent) => (
-                        <AgentRow
-                          key={agent.id}
-                          agent={agent}
-                          onZoom={(id) => zoomToAgent(id, false)}
-                          onInspect={(id) => {
-                            selectAgent(id, true);
-                            setActiveDrawer('none');
-                          }}
-                        />
-                      ))}
+                      {realAgents.map((agent) => {
+                        const ws = agent.workstationId
+                          ? workstations.find((w) => w.id === agent.workstationId) ?? null
+                          : null;
+                        return (
+                          <AgentRow
+                            key={agent.id}
+                            agent={agent}
+                            workstationFloor={ws ? ws.floor : null}
+                            onZoom={(id) => zoomToAgent(id, false)}
+                            onInspect={(id) => {
+                              selectAgent(id, true);
+                              setActiveDrawer('none');
+                            }}
+                          />
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -387,17 +402,23 @@ export function ActivityPanel() {
                       Ambient HQ Staff · Simulated ({simulatedAgents.length})
                     </div>
                     <div className="space-y-2">
-                      {simulatedAgents.map((agent) => (
-                        <AgentRow
-                          key={agent.id}
-                          agent={agent}
-                          onZoom={(id) => zoomToAgent(id, false)}
-                          onInspect={(id) => {
-                            selectAgent(id, true);
-                            setActiveDrawer('none');
-                          }}
-                        />
-                      ))}
+                      {simulatedAgents.map((agent) => {
+                        const ws = agent.workstationId
+                          ? workstations.find((w) => w.id === agent.workstationId) ?? null
+                          : null;
+                        return (
+                          <AgentRow
+                            key={agent.id}
+                            agent={agent}
+                            workstationFloor={ws ? ws.floor : null}
+                            onZoom={(id) => zoomToAgent(id, false)}
+                            onInspect={(id) => {
+                              selectAgent(id, true);
+                              setActiveDrawer('none');
+                            }}
+                          />
+                        );
+                      })}
                     </div>
                   </div>
                 )}

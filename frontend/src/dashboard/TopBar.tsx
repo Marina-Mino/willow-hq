@@ -24,6 +24,7 @@ export function TopBar() {
   const setPlayerFloor = useOfficeStore((s) => s.setPlayerFloor);
   const agents = useOfficeStore((s) => s.agents);
   const rooms = useOfficeStore((s) => s.rooms);
+  const workstations = useOfficeStore((s) => s.workstations);
   const backendStatus = useOfficeStore((s) => s.backendStatus);
   const reconnectBackend = useOfficeStore((s) => s.reconnectBackend);
   const toggleDrawer = useOfficeStore((s) => s.toggleDrawer);
@@ -32,6 +33,13 @@ export function TopBar() {
 
   const totalOpenSlots = rooms.reduce((sum, r) => sum + r.expansionCapacity, 0);
   const realAgents = agents.filter((a) => !a.isSimulated);
+  const floor2RealCount = realAgents.filter((a) => {
+    const ws = a.workstationId
+      ? workstations.find((item) => item.id === a.workstationId)
+      : null;
+    if (ws) return ws.floor === 1;
+    return a.departmentId !== 'executive' && a.departmentId !== 'reception';
+  }).length;
   const onlineRealCount = realAgents.filter(
     (a) => a.connectionState === 'connected' && a.status !== 'offline',
   ).length;
@@ -137,7 +145,7 @@ export function TopBar() {
                 {onlineRealCount}/{realAgents.length} AI
               </span>
               <span className="text-[11px] font-extrabold text-[#7A6457]">
-                · {Math.max(0, totalOpenSlots - realAgents.length)} Open Slots
+                · {Math.max(0, totalOpenSlots - floor2RealCount)} Open Slots
               </span>
             </>
           ) : (

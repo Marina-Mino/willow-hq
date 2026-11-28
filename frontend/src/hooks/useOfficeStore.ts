@@ -191,21 +191,30 @@ function sortTasks(tasks: Task[]): Task[] {
 }
 
 function upsertAgent(agents: Agent[], incoming: Agent): Agent[] {
-  const exists = agents.some((a) => a.id === incoming.id);
+  // If a real backend agent (e.g. Daily Buddy on ws-ceo-pa-01) claims a desk held by a
+  // simulated ambient placeholder, retire that simulated placeholder cleanly so avatars never overlap.
+  const cleaned =
+    !incoming.isSimulated && incoming.workstationId
+      ? agents.filter(
+          (a) => !(a.isSimulated && a.workstationId === incoming.workstationId),
+        )
+      : agents;
+
+  const exists = cleaned.some((a) => a.id === incoming.id);
   if (exists) {
-    return agents.map((a) => (a.id === incoming.id ? { ...a, ...incoming } : a));
+    return cleaned.map((a) => (a.id === incoming.id ? { ...a, ...incoming } : a));
   }
   // Keep real backend agents grouped neatly ahead of ambient simulated staff
   if (!incoming.isSimulated) {
-    const firstSimIndex = agents.findIndex((a) => a.isSimulated);
-    if (firstSimIndex === -1) return [...agents, incoming];
+    const firstSimIndex = cleaned.findIndex((a) => a.isSimulated);
+    if (firstSimIndex === -1) return [...cleaned, incoming];
     return [
-      ...agents.slice(0, firstSimIndex),
+      ...cleaned.slice(0, firstSimIndex),
       incoming,
-      ...agents.slice(firstSimIndex),
+      ...cleaned.slice(firstSimIndex),
     ];
   }
-  return [...agents, incoming];
+  return [...cleaned, incoming];
 }
 
 function syncWorkstationsForAgent(

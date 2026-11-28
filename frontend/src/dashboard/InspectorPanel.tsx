@@ -451,6 +451,20 @@ export function InspectorPanel() {
               </div>
             )}
 
+            {agent.runtimeType === 'hermes' && agent.metadata?.bridgeMode === 'read_only' && (
+              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border-2 border-[#B7ECE4] bg-[#ECFDFA] px-2.5 py-2 text-[11px] font-bold text-[#0F6960]">
+                <span>Read-Only Hermes Bridge · 0 API Quota</span>
+                <span className="rounded-full bg-white/90 px-2 py-0.5 font-display text-[10px] font-bold text-[#0D5B53]">
+                  {typeof agent.metadata.activePersona === 'string'
+                    ? agent.metadata.activePersona
+                    : 'Daily Buddy'}
+                  {typeof agent.metadata.detectedSkill === 'string' && agent.metadata.detectedSkill
+                    ? ` · ${agent.metadata.detectedSkill}`
+                    : ''}
+                </span>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-2xl border-2 border-[#F0E2D0] bg-[#FFFBF4] p-2">
                 <div className="text-[10px] font-extrabold uppercase text-[#9A8170]">Activity</div>

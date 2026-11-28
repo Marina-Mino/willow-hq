@@ -88,6 +88,10 @@ python -m app.adapters.llm_worker --provider gemini --department research --name
 python -m app.adapters.llm_worker --provider openai --department marketing --name "Atlas Marketer"
 python -m app.adapters.llm_worker --provider anthropic --department development --name "Clara Dev"
 python -m app.adapters.llm_worker --provider openrouter --model anthropic/claude-3.7-sonnet --department content
+# Read-Only Hermes Bridge for CachyOS Linux ("Daily Buddy" on F3 CEO PA desk, 0 LLM API quota)
+python -m app.adapters.hermes_bridge --inspect
+python -m app.adapters.hermes_bridge --backend-url http://127.0.0.1:8000
 ```
 
-`app/adapters/hermes_bridge.py` provides the read-only `HermesSource` / `ReadOnlyHermesBridge` foundation ready to bind to your real Hermes installation in Milestone 2.4.
+For full CachyOS Linux + Tailscale setup (including the one-command `./backend/scripts/start_willow_hq.sh` launcher and `systemd --user` auto-start), see `docs/HERMES_CACHYOS_BRIDGE.md`.
+
