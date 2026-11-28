@@ -11,7 +11,16 @@ export default defineConfig(({ mode }) => {
       target: backendTarget,
       changeOrigin: true,
     },
+    '/willow-api': {
+      target: backendTarget,
+      changeOrigin: true,
+    },
     '/ws': {
+      target: backendTarget.replace(/^http/, 'ws'),
+      ws: true,
+      changeOrigin: true,
+    },
+    '/willow-ws': {
       target: backendTarget.replace(/^http/, 'ws'),
       ws: true,
       changeOrigin: true,

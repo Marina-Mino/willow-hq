@@ -837,3 +837,24 @@ async def test_all_four_llm_providers_http_contracts_and_worker_e2e(tmp_path: Pa
                 assert agent_err["status"] == "error"
 
 
+def test_willow_prefix_aliases_for_reverse_proxies(tmp_path: Path) -> None:
+    app = create_app(
+        _make_settings(tmp_path),
+        start_health_monitor=False,
+        serve_frontend=False,
+    )
+    with TestClient(app) as client:
+        health = client.get("/willow-api/health")
+        assert health.status_code == 200
+        assert health.json()["status"] == "ok"
+
+        snap = client.get("/willow-api/snapshot")
+        assert snap.status_code == 200
+        assert snap.json()["isSimulated"] is False
+
+        with client.websocket_connect("/willow-ws/office") as ws:
+            hello = ws.receive_json()
+            assert hello["kind"] == "hello"
+
+
+

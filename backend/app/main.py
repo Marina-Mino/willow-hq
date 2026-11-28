@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import __version__
 from app.config import BACKEND_ROOT, Settings
@@ -22,6 +23,25 @@ from app.routes import agents_router, office_router, tasks_router, ws_router
 logger = logging.getLogger(__name__)
 
 FRONTEND_DIST_DIR = BACKEND_ROOT.parent / "frontend" / "dist"
+
+
+class WillowPrefixAliasMiddleware:
+    """Alias /willow-api/* -> /api/* and /willow-ws/* -> /ws/* for reverse proxies that reserve /api."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            path: str = scope.get("path", "")
+            rewritten: str | None = None
+            if path == "/willow-api" or path.startswith("/willow-api/"):
+                rewritten = "/api" + path[len("/willow-api") :]
+            elif path == "/willow-ws" or path.startswith("/willow-ws/"):
+                rewritten = "/ws" + path[len("/willow-ws") :]
+            if rewritten is not None:
+                scope = {**scope, "path": rewritten, "raw_path": rewritten.encode("ascii")}
+        await self.app(scope, receive, send)
 
 
 def _mount_frontend_dist(app: FastAPI, dist_dir: Path) -> None:
@@ -41,10 +61,9 @@ def _mount_frontend_dist(app: FastAPI, dist_dir: Path) -> None:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa_fallback(full_path: str) -> FileResponse:
-        if full_path.startswith(("api/", "ws/", "docs", "redoc", "openapi.json")) or full_path in {
-            "api",
-            "ws",
-        }:
+        if full_path.startswith(
+            ("api/", "ws/", "willow-api/", "willow-ws/", "docs", "redoc", "openapi.json")
+        ) or full_path in {"api", "ws", "willow-api", "willow-ws"}:
             raise HTTPException(status_code=404, detail="Not Found")
 
         candidate = (dist_dir / full_path).resolve()
@@ -113,6 +132,7 @@ def create_app(
         lifespan=lifespan,
     )
 
+    app.add_middleware(WillowPrefixAliasMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_settings.cors_origins,
