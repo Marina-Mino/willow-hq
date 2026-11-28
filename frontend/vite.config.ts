@@ -21,9 +21,11 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     server: {
+      allowedHosts: true,
       proxy: apiProxy,
     },
     preview: {
+      allowedHosts: true,
       proxy: apiProxy,
     },
     build: {

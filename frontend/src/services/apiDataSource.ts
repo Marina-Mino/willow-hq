@@ -51,15 +51,22 @@ function resolveDefaultBaseUrl(): string {
   return configured ? configured.replace(/\/+$/, '') : '';
 }
 
-function buildWebSocketUrl(baseUrl: string): string {
+function buildHttpUrl(baseUrl: string, path: string): string {
+  const normalizedPath = path.startsWith('/') ? path.slice(1) : path;
   if (baseUrl) {
-    const parsed = new URL(baseUrl, window.location.origin);
-    parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
-    parsed.pathname = `${parsed.pathname.replace(/\/+$/, '')}/ws/office`;
-    return parsed.toString();
+    return `${baseUrl}/${normalizedPath}`;
   }
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}/ws/office`;
+  const baseHref = window.location.href.endsWith('/')
+    ? window.location.href
+    : `${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}`;
+  return new URL(normalizedPath, baseHref).toString();
+}
+
+function buildWebSocketUrl(baseUrl: string): string {
+  const httpTarget = buildHttpUrl(baseUrl, '/ws/office');
+  const parsed = new URL(httpTarget, window.location.origin);
+  parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+  return parsed.toString();
 }
 
 /**
@@ -137,7 +144,7 @@ export class ApiOfficeDataSource implements OfficeDataSource {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), this.requestTimeoutMs);
     try {
-      const response = await fetch(`${this.baseUrl}${path}`, {
+      const response = await fetch(buildHttpUrl(this.baseUrl, path), {
         ...init,
         signal: controller.signal,
         headers: {

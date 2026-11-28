@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 import logging
+from pathlib import Path
 from typing import AsyncIterator
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app import __version__
-from app.config import Settings
+from app.config import BACKEND_ROOT, Settings
 from app.db import Database
 from app.errors import WillowError
 from app.managers import AgentRegistry, EventManager, HealthMonitor, TaskManager
@@ -19,11 +21,46 @@ from app.routes import agents_router, office_router, tasks_router, ws_router
 
 logger = logging.getLogger(__name__)
 
+FRONTEND_DIST_DIR = BACKEND_ROOT.parent / "frontend" / "dist"
+
+
+def _mount_frontend_dist(app: FastAPI, dist_dir: Path) -> None:
+    """Serve the built 3D Willow HQ bundle on the same port when frontend/dist exists."""
+    index_file = dist_dir / "index.html"
+    if not index_file.is_file():
+        return
+
+    for sub in ("assets", "sfx"):
+        sub_dir = dist_dir / sub
+        if sub_dir.is_dir():
+            app.mount(f"/{sub}", StaticFiles(directory=str(sub_dir)), name=f"frontend-{sub}")
+
+    @app.get("/", include_in_schema=False)
+    async def serve_spa_root() -> FileResponse:
+        return FileResponse(index_file)
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa_fallback(full_path: str) -> FileResponse:
+        if full_path.startswith(("api/", "ws/", "docs", "redoc", "openapi.json")) or full_path in {
+            "api",
+            "ws",
+        }:
+            raise HTTPException(status_code=404, detail="Not Found")
+
+        candidate = (dist_dir / full_path).resolve()
+        if (
+            candidate.is_file()
+            and str(candidate).startswith(str(dist_dir.resolve()))
+        ):
+            return FileResponse(candidate)
+        return FileResponse(index_file)
+
 
 def create_app(
     settings: Settings | None = None,
     *,
     start_health_monitor: bool = True,
+    serve_frontend: bool = True,
 ) -> FastAPI:
     """Create and wire a Willow HQ FastAPI instance with SQLite, managers, and HealthMonitor."""
     resolved_settings = settings or Settings()
@@ -95,6 +132,9 @@ def create_app(
     app.include_router(agents_router)
     app.include_router(tasks_router)
     app.include_router(ws_router)
+
+    if serve_frontend:
+        _mount_frontend_dist(app, FRONTEND_DIST_DIR)
 
     return app
 
