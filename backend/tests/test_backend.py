@@ -1499,6 +1499,68 @@ async def test_floor2_team_launcher_validation_and_demo_team_e2e(
             assert all(a["connectionState"] == "disconnected" for a in after)
 
 
+@pytest.mark.asyncio
+async def test_in_process_managed_demo_worker_from_3d_ui(tmp_path: Path) -> None:
+    """Verify spawning a local-demo employee from the 3D UI runs live automatically & cleans up on dismiss."""
+    import asyncio
+
+    app = create_app(_make_settings(tmp_path), start_health_monitor=False)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+            # 1. Spawn managed demo employee via standard POST /api/agents (same call the 3D UI makes!)
+            reg = await api.post(
+                "/api/agents",
+                json={
+                    "id": "demo-ui-nova",
+                    "displayName": "Nova Demo Researcher",
+                    "role": "Research Analyst",
+                    "departmentId": "research",
+                    "modelProvider": "local-demo",
+                    "modelId": "demo-v1",
+                    "capabilities": ["research"],
+                    "metadata": {
+                        "managedDemo": True,
+                        "stepDelaySec": 0.03,
+                        "pollIntervalSec": 0.05,
+                    },
+                },
+            )
+            assert reg.status_code == 201
+            agent = reg.json()
+            assert agent["workstationId"] == "ws-research-01"
+            assert "demo-ui-nova" in app.state.demo_pool.active_agent_ids
+
+            # 2. Dispatch a Research task -> managed demo worker claims & completes it with 0 terminal commands!
+            created = (
+                await api.post(
+                    "/api/tasks",
+                    json={"title": "Test 3D UI Demo Task", "departmentId": "research"},
+                )
+            ).json()
+
+            for _ in range(60):
+                t = (await api.get(f"/api/tasks/{created['id']}")).json()
+                if t["status"] == "completed":
+                    break
+                await asyncio.sleep(0.05)
+
+            done = (await api.get(f"/api/tasks/{created['id']}")).json()
+            assert done["status"] == "completed"
+            assert done["assignedAgentId"] == "demo-ui-nova"
+            assert "Test 3D UI Demo Task" in (done["outputSummary"] or "")
+
+            # 3. Dismiss employee via DELETE /api/agents/{id} -> stops loop & frees desk!
+            removed = await api.delete("/api/agents/demo-ui-nova")
+            assert removed.status_code == 200
+            assert "demo-ui-nova" not in app.state.demo_pool.active_agent_ids
+
+            snap = (await api.get("/api/snapshot")).json()
+            ws_map = {w["id"]: w["assignedAgentId"] for w in snap["workstations"]}
+            assert ws_map["ws-research-01"] is None
+
+
+
 
 
 

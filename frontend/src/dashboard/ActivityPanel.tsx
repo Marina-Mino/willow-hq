@@ -143,6 +143,40 @@ function AgentRow({
  * Clearly separates live backend AI employees (`isSimulated: false`) from
  * ambient simulated HQ staff (`isSimulated: true`).
  */
+const QUICK_DEMO_PRESETS: Array<{
+  id: string;
+  shortLabel: string;
+  displayName: string;
+  role: string;
+  departmentId: DepartmentId;
+  capabilities: string[];
+}> = [
+  {
+    id: 'demo-ui-nova',
+    shortLabel: 'Nova · Research',
+    displayName: 'Nova Demo Researcher',
+    role: 'Research & Intelligence Analyst',
+    departmentId: 'research',
+    capabilities: ['research', 'analysis', 'citations'],
+  },
+  {
+    id: 'demo-ui-clara',
+    shortLabel: 'Clara · Dev',
+    displayName: 'Clara Demo Engineer',
+    role: 'Full-Stack Developer',
+    departmentId: 'development',
+    capabilities: ['python', 'typescript', 'debugging'],
+  },
+  {
+    id: 'demo-ui-luna',
+    shortLabel: 'Luna · Content',
+    displayName: 'Luna Demo Creator',
+    role: 'Content & Brand Strategist',
+    departmentId: 'content',
+    capabilities: ['writing', 'content', 'social'],
+  },
+];
+
 export function ActivityPanel() {
   const activeDrawer = useOfficeStore((s) => s.activeDrawer);
   const setActiveDrawer = useOfficeStore((s) => s.setActiveDrawer);
@@ -167,7 +201,7 @@ export function ActivityPanel() {
   const [departmentId, setDepartmentId] = useState<DepartmentId>('research');
   const [workstationId, setWorkstationId] = useState<string>('');
   const [runtimeType, setRuntimeType] = useState<RuntimeType>('python-worker');
-  const [modelProvider, setModelProvider] = useState('gemini');
+  const [modelProvider, setModelProvider] = useState('local-demo');
   const [capabilities, setCapabilities] = useState('research, analysis');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -213,6 +247,41 @@ export function ActivityPanel() {
     setActiveDrawer('none', true);
   };
 
+  const focusSpawnedAgent = (registeredId: string, registeredWorkstationId: string | null) => {
+    const assignedWs = registeredWorkstationId
+      ? workstations.find((w) => w.id === registeredWorkstationId)
+      : null;
+    setInteractionMode('management');
+    setActiveFloorView(assignedWs ? assignedWs.floor : 1);
+    selectAgent(registeredId, false);
+  };
+
+  const handleQuickSpawnDemo = async (preset: (typeof QUICK_DEMO_PRESETS)[number]) => {
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const registered = await registerAgent({
+        id: preset.id,
+        displayName: preset.displayName,
+        role: preset.role,
+        departmentId: preset.departmentId,
+        autoAssignWorkstation: true,
+        runtimeType: 'python-worker',
+        modelProvider: 'local-demo',
+        modelId: 'demo-v1',
+        capabilities: preset.capabilities,
+        metadata: { managedDemo: true },
+      });
+      setTab('staff');
+      setActiveDrawer('none', true);
+      focusSpawnedAgent(registered.id, registered.workstationId);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to spawn demo employee.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = displayName.trim();
@@ -223,6 +292,8 @@ export function ActivityPanel() {
     setSubmitting(true);
     setErrorMsg(null);
     try {
+      const provider = modelProvider.trim() || null;
+      const isManagedDemo = provider === 'local-demo';
       const registered = await registerAgent({
         displayName: trimmed,
         role: role.trim() || 'AI Specialist',
@@ -230,22 +301,19 @@ export function ActivityPanel() {
         workstationId: workstationId || null,
         autoAssignWorkstation: !workstationId,
         runtimeType,
-        modelProvider: modelProvider.trim() || null,
+        modelProvider: provider,
+        modelId: isManagedDemo ? 'demo-v1' : null,
         capabilities: capabilities
           .split(',')
           .map((c) => c.trim())
           .filter(Boolean),
+        metadata: isManagedDemo ? { managedDemo: true } : undefined,
       });
       setDisplayName('');
       setWorkstationId('');
       setTab('staff');
-      // Immediately focus camera onto the newly spawned AI employee's floor!
-      const assignedWs = registered.workstationId
-        ? workstations.find((w) => w.id === registered.workstationId)
-        : null;
-      setInteractionMode('management');
-      setActiveFloorView(assignedWs ? assignedWs.floor : 1);
-      selectAgent(registered.id, false);
+      setActiveDrawer('none', true);
+      focusSpawnedAgent(registered.id, registered.workstationId);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to register agent.');
     } finally {
@@ -477,6 +545,41 @@ export function ActivityPanel() {
                   </div>
                 )}
 
+                {/* One-click Free Demo Employee Launcher (no terminal, 0 API keys!) */}
+                <div className="rounded-2xl border-2 border-[#B7ECCB] bg-[#ECFDF3] p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display text-[11px] font-bold text-[#146B3A]">
+                      Instant Free Demo Employees (No Terminal · 0 API Keys)
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[10px] font-bold text-[#1A7342]">
+                    Click once to spawn a live Floor 2 demo employee who claims &amp; completes tasks right away!
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {QUICK_DEMO_PRESETS.map((preset) => {
+                      const alreadyHere = realAgents.some((a) => a.id === preset.id);
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          disabled={!isLiveBackend || submitting}
+                          onClick={() =>
+                            alreadyHere
+                              ? zoomToAgent(preset.id, false)
+                              : void handleQuickSpawnDemo(preset)
+                          }
+                          className={`game-btn px-2.5 py-1 text-[11px] ${
+                            alreadyHere ? 'game-btn-sky' : 'game-btn-mint'
+                          }`}
+                        >
+                          <Bot className="h-3 w-3" />
+                          {alreadyHere ? `View ${preset.shortLabel}` : `+ ${preset.shortLabel}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="mb-1 block font-display text-[11px] font-bold text-[#5C493E]">
@@ -487,7 +590,7 @@ export function ActivityPanel() {
                       required
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="e.g. Nova Researcher"
+                      placeholder="e.g. Nova Demo Researcher"
                       className="game-input"
                     />
                   </div>
@@ -564,18 +667,18 @@ export function ActivityPanel() {
 
                   <div>
                     <label className="mb-1 block font-display text-[11px] font-bold text-[#5C493E]">
-                      Model Provider Label
+                      Model Provider
                     </label>
                     <select
                       value={modelProvider}
                       onChange={(e) => setModelProvider(e.target.value)}
                       className="game-input"
                     >
+                      <option value="local-demo">local-demo (Free Live Demo)</option>
                       <option value="gemini">gemini</option>
                       <option value="openai">openai (ChatGPT)</option>
                       <option value="anthropic">anthropic (Claude)</option>
                       <option value="openrouter">openrouter</option>
-                      <option value="local-demo">local-demo</option>
                       <option value="">Unassigned</option>
                     </select>
                   </div>
@@ -595,7 +698,9 @@ export function ActivityPanel() {
                 </div>
 
                 <p className="text-[10px] font-bold text-[#8A7465]">
-                  API keys stay strictly in <code>backend/.env</code> — never entered in the browser.
+                  {modelProvider === 'local-demo'
+                    ? 'local-demo spawns a live zero-token worker inside Willow HQ immediately — ready to test TASKS!'
+                    : 'API keys stay strictly in backend/.env — never entered in the browser.'}
                 </p>
 
                 {errorMsg && (

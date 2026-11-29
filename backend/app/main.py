@@ -17,7 +17,13 @@ from app import __version__
 from app.config import BACKEND_ROOT, Settings
 from app.db import Database
 from app.errors import WillowError
-from app.managers import AgentRegistry, EventManager, HealthMonitor, TaskManager
+from app.managers import (
+    AgentRegistry,
+    EventManager,
+    HealthMonitor,
+    ManagedDemoWorkerPool,
+    TaskManager,
+)
 from app.routes import agents_router, office_router, tasks_router, ws_router
 
 logger = logging.getLogger(__name__)
@@ -92,6 +98,7 @@ def create_app(
         event_manager = EventManager(db)
         agent_registry = AgentRegistry(db, event_manager)
         task_manager = TaskManager(db, event_manager)
+        demo_pool = ManagedDemoWorkerPool(agent_registry, task_manager)
         health_monitor = HealthMonitor(
             db,
             event_manager,
@@ -104,8 +111,10 @@ def create_app(
         app.state.event_manager = event_manager
         app.state.agent_registry = agent_registry
         app.state.task_manager = task_manager
+        app.state.demo_pool = demo_pool
         app.state.health_monitor = health_monitor
 
+        await demo_pool.restore_connected_demos()
         if start_health_monitor:
             await health_monitor.start()
 
@@ -118,6 +127,7 @@ def create_app(
         try:
             yield
         finally:
+            await demo_pool.stop_all()
             await health_monitor.stop()
             await db.close()
             logger.info("Willow HQ Backend shut down cleanly.")

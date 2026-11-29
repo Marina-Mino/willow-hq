@@ -262,6 +262,7 @@ export interface RegisterAgentInput {
   capabilities?: string[];
   status?: AgentStatus;
   observableActivity?: string | null;
+  metadata?: Record<string, unknown>;
 }
 
 export interface CreateTaskInput {

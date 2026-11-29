@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   Armchair,
   Bot,
@@ -12,6 +13,7 @@ import {
   LayoutGrid,
   MapPin,
   Sparkles,
+  Trash2,
   User,
   Wifi,
   WifiOff,
@@ -90,11 +92,21 @@ export function InspectorPanel() {
   const sitInSeat = useOfficeStore((s) => s.sitInSeat);
   const openTaskComposerForAgent = useOfficeStore((s) => s.openTaskComposerForAgent);
   const openRegisterAgentForDesk = useOfficeStore((s) => s.openRegisterAgentForDesk);
+  const unregisterAgent = useOfficeStore((s) => s.unregisterAgent);
   const toggleDrawer = useOfficeStore((s) => s.toggleDrawer);
   const interactionMode = useOfficeStore((s) => s.interactionMode);
   const nearbyInteractable = useOfficeStore((s) => s.nearbyInteractable);
   const nearbySeat = useOfficeStore((s) => s.nearbySeat);
   const activeSeat = useOfficeStore((s) => s.activeSeat);
+
+  const [confirmDismiss, setConfirmDismiss] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
+
+  const selectedKey = selectedTarget ? `${selectedTarget.type}:${selectedTarget.id}` : '';
+  useEffect(() => {
+    setConfirmDismiss(false);
+    setDismissing(false);
+  }, [selectedKey]);
 
   if (!selectedTarget) return null;
 
@@ -599,6 +611,53 @@ export function InspectorPanel() {
                 </span>
                 <span className="text-[#1687CC]">Desk →</span>
               </button>
+            )}
+
+            {!agent.isSimulated && agent.runtimeType !== 'hermes' && isLiveBackend && (
+              confirmDismiss ? (
+                <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-rose-200 bg-rose-50 px-2.5 py-2">
+                  <span className="text-[11px] font-bold text-rose-800">
+                    Dismiss &amp; free desk?
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={dismissing}
+                      onClick={() => setConfirmDismiss(false)}
+                      className="game-btn game-btn-cream px-2 py-1 text-[11px]"
+                    >
+                      Keep
+                    </button>
+                    <button
+                      type="button"
+                      disabled={dismissing}
+                      onClick={() => {
+                        setDismissing(true);
+                        void unregisterAgent(agent.id).finally(() => {
+                          setDismissing(false);
+                          setConfirmDismiss(false);
+                        });
+                      }}
+                      className="game-btn game-btn-red px-2.5 py-1 text-[11px]"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Confirm
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfxEngine.playUiClick();
+                    setConfirmDismiss(true);
+                  }}
+                  className="game-btn game-btn-cream w-full justify-center gap-1.5 px-3 py-1.5 text-[11px] text-rose-700"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Dismiss Employee &amp; Free Desk
+                </button>
+              )
             )}
           </div>
         </div>

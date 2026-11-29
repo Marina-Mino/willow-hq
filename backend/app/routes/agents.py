@@ -53,6 +53,9 @@ async def register_agent(
 ) -> Agent:
     registry = request.app.state.agent_registry
     agent, created = await registry.register_agent(payload)
+    demo_pool = getattr(request.app.state, "demo_pool", None)
+    if demo_pool is not None:
+        demo_pool.start_for_agent(agent)
     response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     return agent
 
@@ -115,6 +118,9 @@ async def disconnect_agent(
     request: Request,
     payload: AgentDisconnectRequest | None = Body(default=None),
 ) -> Agent:
+    demo_pool = getattr(request.app.state, "demo_pool", None)
+    if demo_pool is not None:
+        await demo_pool.stop_for_agent(agent_id)
     registry = request.app.state.agent_registry
     return await registry.disconnect_agent(agent_id, payload)
 
@@ -125,5 +131,8 @@ async def disconnect_agent(
     dependencies=[Depends(verify_api_key)],
 )
 async def unregister_agent(agent_id: str, request: Request) -> Agent:
+    demo_pool = getattr(request.app.state, "demo_pool", None)
+    if demo_pool is not None:
+        await demo_pool.stop_for_agent(agent_id)
     registry = request.app.state.agent_registry
     return await registry.unregister_agent(agent_id)
