@@ -2,6 +2,7 @@ import type {
   Agent,
   AgentStatus,
   BackendConnectionStatus,
+  BackendHealthInfo,
   CreateTaskInput,
   OfficeEvent,
   OfficeSnapshot,
@@ -19,6 +20,7 @@ import type {
 export interface OfficeDataSource {
   readonly mode: 'simulated' | 'backend';
   getSnapshot(): Promise<OfficeSnapshot>;
+  getHealth?(): Promise<BackendHealthInfo>;
   subscribe(
     onEvent: (event: OfficeEvent) => void,
     options?: {
@@ -43,5 +45,6 @@ export interface OfficeDataSource {
     decision: 'approve' | 'reject',
     note?: string,
   ): Promise<Task>;
+  retryTask?(taskId: string): Promise<Task>;
   cancelTask?(taskId: string): Promise<Task>;
 }

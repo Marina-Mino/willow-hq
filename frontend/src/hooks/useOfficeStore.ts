@@ -3,6 +3,7 @@ import type {
   Agent,
   AgentStatus,
   BackendConnectionStatus,
+  BackendHealthInfo,
   CreateTaskInput,
   Department,
   DepartmentId,
@@ -11,6 +12,8 @@ import type {
   InteractionMode,
   OfficeEvent,
   OfficeSnapshot,
+  OfficeToast,
+  OfficeToastTone,
   RegisterAgentInput,
   RoomDefinition,
   Task,
@@ -45,7 +48,7 @@ export type SelectedTarget =
   | { type: 'room'; id: string }
   | null;
 
-export type ActiveHudDrawer = 'none' | 'places' | 'staff' | 'tasks';
+export type ActiveHudDrawer = 'none' | 'places' | 'staff' | 'tasks' | 'health';
 
 export interface NearbyInteractable {
   type: 'agent' | 'workstation' | 'room';
@@ -71,6 +74,8 @@ interface OfficeState {
   isLoading: boolean;
   backendStatus: BackendConnectionStatus;
   backendError: string | null;
+  backendHealth: BackendHealthInfo | null;
+  toasts: OfficeToast[];
 
   interactionMode: InteractionMode;
   activeFloorView: FloorViewMode;
@@ -113,6 +118,15 @@ interface OfficeState {
 
   initialize: (dataSource?: OfficeDataSource) => Promise<() => void>;
   reconnectBackend: () => Promise<boolean>;
+  refreshHealth: () => Promise<BackendHealthInfo | null>;
+  pushToast: (toast: {
+    tone: OfficeToastTone;
+    title: string;
+    message: string;
+    taskId?: string | null;
+    agentId?: string | null;
+  }) => void;
+  dismissToast: (id: string) => void;
   setInteractionMode: (mode: InteractionMode) => void;
   setActiveFloorView: (floor: FloorViewMode) => void;
   setPlayerFloor: (floor: FloorNumber) => void;
@@ -151,7 +165,7 @@ interface OfficeState {
   toggleActivityPanel: () => void;
   applyEvent: (event: OfficeEvent) => void;
 
-  // Live backend mutations (Phase 2)
+  // Live backend mutations (Phase 2 & Phase 5)
   registerAgent: (input: RegisterAgentInput) => Promise<Agent>;
   updateAgentStatus: (
     agentId: string,
@@ -167,6 +181,7 @@ interface OfficeState {
     decision: 'approve' | 'reject',
     note?: string,
   ) => Promise<Task>;
+  retryTask: (taskId: string) => Promise<Task>;
   cancelTask: (taskId: string) => Promise<Task>;
 }
 
@@ -257,6 +272,8 @@ function prependUniqueEvent(events: OfficeEvent[], incoming: OfficeEvent): Offic
 let activeDataSource: OfficeDataSource = new SimulatedOfficeDataSource();
 let activeUnsubscribe: (() => void) | null = null;
 let focusNonce = 0;
+let toastNonce = 0;
+const toastTimers = new Map<string, number>();
 
 function applySnapshotState(
   set: (partial: Partial<OfficeState>) => void,
@@ -289,6 +306,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   isLoading: true,
   backendStatus: 'connecting',
   backendError: null,
+  backendHealth: null,
+  toasts: [],
 
   interactionMode: 'management',
   activeFloorView: 'all',
@@ -358,6 +377,11 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
     activeDataSource = chosenSource;
     applySnapshotState(set, snapshot, status, errorMsg);
+    if (status === 'live') {
+      void get().refreshHealth();
+    } else {
+      set({ backendHealth: null });
+    }
 
     const unsubscribe = chosenSource.subscribe(
       (event) => {
@@ -372,6 +396,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         },
         onResyncSnapshot: (freshSnapshot) => {
           applySnapshotState(set, freshSnapshot, 'live', null);
+          void get().refreshHealth();
         },
       },
     );
@@ -396,6 +421,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       }
       activeDataSource = apiSource;
       applySnapshotState(set, snapshot, 'live', null);
+      void get().refreshHealth();
       activeUnsubscribe = apiSource.subscribe(
         (event) => {
           get().applyEvent(event);
@@ -409,6 +435,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
           },
           onResyncSnapshot: (freshSnapshot) => {
             applySnapshotState(set, freshSnapshot, 'live', null);
+            void get().refreshHealth();
           },
         },
       );
@@ -416,9 +443,66 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Backend still unreachable';
-      set({ backendStatus: 'offline_simulated', backendError: msg });
+      set({ backendStatus: 'offline_simulated', backendError: msg, backendHealth: null });
       return false;
     }
+  },
+
+  refreshHealth: async () => {
+    if (!activeDataSource.getHealth) {
+      set({ backendHealth: null });
+      return null;
+    }
+    try {
+      const health = await activeDataSource.getHealth();
+      set({ backendHealth: health });
+      return health;
+    } catch {
+      return null;
+    }
+  },
+
+  pushToast: (toast) => {
+    const id = `toast-${++toastNonce}`;
+    const nextToast: OfficeToast = {
+      id,
+      tone: toast.tone,
+      title: toast.title,
+      message: toast.message,
+      taskId: toast.taskId ?? null,
+      agentId: toast.agentId ?? null,
+    };
+    set((state) => {
+      const deduped = state.toasts.filter(
+        (t) => !(t.tone === nextToast.tone && t.title === nextToast.title && t.message === nextToast.message),
+      );
+      const nextList = [nextToast, ...deduped];
+      const kept = nextList.slice(0, 3);
+      for (const dropped of nextList.slice(3)) {
+        const timer = toastTimers.get(dropped.id);
+        if (timer !== undefined) {
+          window.clearTimeout(timer);
+          toastTimers.delete(dropped.id);
+        }
+      }
+      return { toasts: kept };
+    });
+    const timer = window.setTimeout(() => {
+      toastTimers.delete(id);
+      get().dismissToast(id);
+    }, 5500);
+    toastTimers.set(id, timer);
+  },
+
+  dismissToast: (id) => {
+    const timer = toastTimers.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimers.delete(id);
+    }
+    set((state) => ({
+      toasts: state.toasts.filter((t) => t.id !== id),
+    }));
   },
 
   setInteractionMode: (mode) =>
@@ -753,15 +837,16 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   toggleActivityPanel: () => get().toggleDrawer('staff'),
 
-  applyEvent: (event) =>
+  applyEvent: (event) => {
+    const payload = event.payload ?? null;
+    const payloadAgent = payload?.agent ?? null;
+    const payloadTask = payload?.task ?? null;
+
     set((state) => {
       let agents = state.agents;
       let workstations = state.workstations;
       let tasks = state.tasks;
       let selectedTarget = state.selectedTarget;
-      const payload = event.payload ?? null;
-      const payloadAgent = payload?.agent ?? null;
-      const payloadTask = payload?.task ?? null;
 
       switch (event.type) {
         case 'agent.registered':
@@ -876,10 +961,66 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         selectedTarget,
         recentEvents: prependUniqueEvent(state.recentEvents, event),
       };
-    }),
+    });
+
+    // Emit crisp Adopt-Me live toasts for real (non-simulated) milestones
+    if (!event.isSimulated) {
+      if (event.type === 'task.completed') {
+        get().pushToast({
+          tone: 'mint',
+          title: 'Task Completed!',
+          message: payloadTask?.title
+            ? `"${payloadTask.title}" is ready to view!`
+            : event.summary,
+          taskId: payloadTask?.id ?? event.taskId ?? null,
+          agentId: event.agentId ?? null,
+        });
+      } else if (event.type === 'task.failed') {
+        get().pushToast({
+          tone: 'rose',
+          title: 'Task Failed',
+          message: payloadTask?.title
+            ? `"${payloadTask.title}" hit an error — open Tasks to inspect or Retry.`
+            : event.summary,
+          taskId: payloadTask?.id ?? event.taskId ?? null,
+          agentId: event.agentId ?? null,
+        });
+      } else if (
+        event.type === 'task.created' &&
+        payloadTask?.requiresApproval &&
+        payloadTask.approvalState === 'pending'
+      ) {
+        get().pushToast({
+          tone: 'amber',
+          title: 'Needs CEO Approval',
+          message: `"${payloadTask.title}" is waiting for your Approve click in Tasks.`,
+          taskId: payloadTask.id,
+          agentId: payloadTask.assignedAgentId ?? null,
+        });
+      } else if (event.type === 'agent.reconnected') {
+        get().pushToast({
+          tone: 'mint',
+          title: 'Employee Online',
+          message: payloadAgent?.displayName
+            ? `${payloadAgent.displayName} is back online at HQ.`
+            : event.summary,
+          agentId: payloadAgent?.id ?? event.agentId ?? null,
+        });
+      } else if (event.type === 'agent.disconnected' && !payload?.unregistered) {
+        get().pushToast({
+          tone: 'sky',
+          title: 'Employee Offline',
+          message: payloadAgent?.displayName
+            ? `${payloadAgent.displayName} went offline.`
+            : event.summary,
+          agentId: payloadAgent?.id ?? event.agentId ?? null,
+        });
+      }
+    }
+  },
 
   // -------------------------------------------------------------------------
-  // Phase 2 Live Backend Mutations
+  // Phase 2 & Phase 5 Live Backend Mutations
   // -------------------------------------------------------------------------
 
   registerAgent: async (input) => {
@@ -891,6 +1032,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       agents: upsertAgent(state.agents, agent),
       workstations: syncWorkstationsForAgent(state.workstations, agent),
     }));
+    void get().refreshHealth();
     sfxEngine.playUiPopOpen();
     return agent;
   },
@@ -932,6 +1074,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
           ? null
           : state.selectedTarget,
     }));
+    void get().refreshHealth();
     sfxEngine.playUiPopClose();
     return removed;
   },
@@ -973,6 +1116,18 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     } else {
       sfxEngine.playUiPopClose();
     }
+    return task;
+  },
+
+  retryTask: async (taskId) => {
+    if (!activeDataSource.retryTask) {
+      throw new Error('Backend not connected.');
+    }
+    const task = await activeDataSource.retryTask(taskId);
+    set((state) => ({
+      tasks: upsertTask(state.tasks, task),
+    }));
+    sfxEngine.playUiPopOpen();
     return task;
   },
 

@@ -71,14 +71,16 @@ export function TopBar() {
           </h1>
 
           {backendStatus === 'live' ? (
-            <span
-              title="Connected live to Willow HQ FastAPI backend & /ws/office"
-              className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-display text-[10px] font-bold text-emerald-700"
+            <button
+              type="button"
+              onClick={() => toggleDrawer('health')}
+              title="Connected live to Willow HQ — click to inspect HQ Health & AI Providers"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-display text-[10px] font-bold text-emerald-700 transition hover:bg-emerald-200"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
               <Wifi className="h-2.5 w-2.5" />
               LIVE
-            </span>
+            </button>
           ) : backendStatus === 'connecting' || backendStatus === 'reconnecting' ? (
             <span
               title="Syncing with Willow HQ backend..."

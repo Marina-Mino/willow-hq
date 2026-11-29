@@ -12,6 +12,8 @@ import {
   Laptop,
   LayoutGrid,
   MapPin,
+  Pause,
+  Play,
   Sparkles,
   Trash2,
   User,
@@ -67,7 +69,7 @@ function formatHeartbeatAgo(iso: string | null): string {
  *    at bottom-center (~340px wide) with Name, 1-line status, Zoom, "Details", and red X!
  *    Accidental clicks NEVER cover half the screen!
  * 2. Clicking "Details" smoothly expands the full cute Adopt-Me card with tilted candy backing,
- *    connections, emotes, active task progress, and runtime details.
+ *    connections, emotes, active task progress, Pause/Resume toggle, and runtime details.
  */
 export function InspectorPanel() {
   const selectedTarget = useOfficeStore((s) => s.selectedTarget);
@@ -92,6 +94,7 @@ export function InspectorPanel() {
   const sitInSeat = useOfficeStore((s) => s.sitInSeat);
   const openTaskComposerForAgent = useOfficeStore((s) => s.openTaskComposerForAgent);
   const openRegisterAgentForDesk = useOfficeStore((s) => s.openRegisterAgentForDesk);
+  const updateAgentStatus = useOfficeStore((s) => s.updateAgentStatus);
   const unregisterAgent = useOfficeStore((s) => s.unregisterAgent);
   const toggleDrawer = useOfficeStore((s) => s.toggleDrawer);
   const interactionMode = useOfficeStore((s) => s.interactionMode);
@@ -101,11 +104,13 @@ export function InspectorPanel() {
 
   const [confirmDismiss, setConfirmDismiss] = useState(false);
   const [dismissing, setDismissing] = useState(false);
+  const [togglingPause, setTogglingPause] = useState(false);
 
   const selectedKey = selectedTarget ? `${selectedTarget.type}:${selectedTarget.id}` : '';
   useEffect(() => {
     setConfirmDismiss(false);
     setDismissing(false);
+    setTogglingPause(false);
   }, [selectedKey]);
 
   if (!selectedTarget) return null;
@@ -325,6 +330,27 @@ export function InspectorPanel() {
     const isOfflineReal =
       !agent.isSimulated &&
       (agent.status === 'offline' || agent.connectionState === 'disconnected');
+    const isPausedReal = !agent.isSimulated && !isOfflineReal && agent.status === 'paused';
+    const canTogglePause =
+      !agent.isSimulated && agent.runtimeType !== 'hermes' && isLiveBackend && !isOfflineReal;
+
+    const handleTogglePause = async () => {
+      if (!canTogglePause || togglingPause) return;
+      setTogglingPause(true);
+      try {
+        if (isPausedReal) {
+          sfxEngine.playUiPopOpen();
+          await updateAgentStatus(agent.id, 'idle', 'Idle');
+        } else {
+          sfxEngine.playUiClick();
+          await updateAgentStatus(agent.id, 'paused', 'On break (paused)');
+        }
+      } catch {
+        // ignore transient error
+      } finally {
+        setTogglingPause(false);
+      }
+    };
 
     const handleZoomCloseUp = () => {
       sfxEngine.playUiPopOpen();
@@ -358,6 +384,10 @@ export function InspectorPanel() {
               ) : isOfflineReal ? (
                 <span className="rounded-full bg-slate-200 px-1.5 py-0.5 font-display text-[9px] font-bold text-slate-600">
                   OFFLINE
+                </span>
+              ) : isPausedReal ? (
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-display text-[9px] font-bold text-amber-800">
+                  PAUSED
                 </span>
               ) : (
                 <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-display text-[9px] font-bold text-emerald-700">
@@ -448,6 +478,16 @@ export function InspectorPanel() {
                   Disconnected / Offline
                 </span>
                 <span className="text-[10px] text-slate-500">
+                  HB: {formatHeartbeatAgo(agent.lastHeartbeatAt)}
+                </span>
+              </div>
+            ) : isPausedReal ? (
+              <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-amber-200 bg-amber-50 p-2 text-[11px] font-bold text-amber-900">
+                <span className="flex items-center gap-1.5">
+                  <Pause className="h-4 w-4 shrink-0 text-amber-600" />
+                  Paused — Not claiming new tasks
+                </span>
+                <span className="text-[10px] text-amber-700">
                   HB: {formatHeartbeatAgo(agent.lastHeartbeatAt)}
                 </span>
               </div>
@@ -547,6 +587,29 @@ export function InspectorPanel() {
                 </button>
               )}
             </div>
+
+            {canTogglePause && (
+              <button
+                type="button"
+                disabled={togglingPause}
+                onClick={() => void handleTogglePause()}
+                className={`game-btn w-full py-2 text-xs ${
+                  isPausedReal ? 'game-btn-mint' : 'game-btn-honey'
+                }`}
+              >
+                {isPausedReal ? (
+                  <>
+                    <Play className="h-4 w-4" />
+                    Resume Employee
+                  </>
+                ) : (
+                  <>
+                    <Pause className="h-4 w-4" />
+                    Pause Employee (Break)
+                  </>
+                )}
+              </button>
+            )}
 
             <div>
               <div className="mb-1.5 flex items-center gap-1.5 font-display text-xs font-bold text-[#5C493E]">

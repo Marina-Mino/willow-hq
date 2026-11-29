@@ -92,6 +92,16 @@ async def review_task_approval(
 
 
 @router.post(
+    "/{task_id}/retry",
+    response_model=Task,
+    dependencies=[Depends(verify_api_key)],
+)
+async def retry_task(task_id: str, request: Request) -> Task:
+    task_manager = request.app.state.task_manager
+    return await task_manager.retry_task(task_id)
+
+
+@router.post(
     "/{task_id}/claim",
     response_model=Task,
     dependencies=[Depends(verify_api_key)],

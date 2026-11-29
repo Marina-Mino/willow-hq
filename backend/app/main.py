@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 from typing import AsyncIterator
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -25,6 +26,8 @@ from app.managers import (
     TaskManager,
 )
 from app.routes import agents_router, office_router, tasks_router, ws_router
+
+load_dotenv(BACKEND_ROOT / ".env", override=False)
 
 logger = logging.getLogger(__name__)
 

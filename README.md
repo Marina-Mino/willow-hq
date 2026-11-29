@@ -5,9 +5,8 @@ A cozy, stylized low-poly 3D virtual headquarters and multi-agent AI operations 
 ## Project Status
 
 - **Phase 1 — 3D Willow Headquarters (Completed):** 3-storey Synty POLYGON 3D HQ, golden sunset atmosphere, Girl-Boss CEO Explorer avatar, cozy Adopt-Me UI & SFX, interactive sitting & glass elevator, and 7 empty Floor 2 department rooms (84 agent slots).
-- **Phase 2 — Backend & Live Frontend Integration (In Progress):**
-  - **Milestone 2.1 (Completed):** Python + FastAPI + SQLite backend (`backend/`) with Agent Registry, Task Manager, Event Manager, Health Monitor, `/ws/office` WebSocket stream, and modular adapters for Hermes, Gemini, OpenAI/ChatGPT, Anthropic/Claude, and OpenRouter.
-  - **Milestone 2.2 (Completed):** Live `ApiOfficeDataSource` (HTTP + reconnecting `/ws/office`), graceful offline fallback (`SIM · OFFLINE`), truthful real-agent 3D desk states & typing audio, and Adopt-Me-styled Staff & Tasks/Dispatch UI.
+- **Phase 2–4 — Backend, Hermes Bridge & Multi-Agent Teams (Completed):** Python + FastAPI + SQLite unified server (`backend/`), live WebSockets (`/ws/office`), Read-Only & Multi-Profile CachyOS Hermes Bridge (`Daily Buddy` + optional `Tech Buddy` with CEO Approval Gate), Floor 2 Team Launcher (`team_launcher.py`), and 24/7 `systemd --user` services.
+- **Phase 5 — Cozy UI Power Features & In-Game Real AI Hiring (Completed):** 1-click in-game Free Demo & `.env`-backed Real AI employees (`Gemini`, `OpenRouter`, `OpenAI`, `Anthropic`), clickable `LIVE` → **HQ Health & Providers** card, Adopt-Me floating notifications (`ToastStack`), Pause/Resume employees, 1-click Task Retry, and Copy / Download (`.md`) deliverable export.
 
 ## Repository Structure
 
@@ -70,6 +69,8 @@ cd frontend && npm run typecheck && npm run build
 
 ## Documentation
 
+- [CachyOS Hermes Bridge Guide](docs/HERMES_CACHYOS_BRIDGE.md)
+- [24/7 Auto-Start, Floor 2 AI Hiring & Multi-Profile Hermes Guide](docs/MILESTONE_2_5_GUIDE.md)
 - [Phase 2 Handoff & Engineering Memory](docs/PHASE2_HANDOFF.md)
 - [Backend Documentation](backend/README.md)
 - [Architecture Overview](docs/architecture.md)

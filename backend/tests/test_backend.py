@@ -1560,7 +1560,339 @@ async def test_in_process_managed_demo_worker_from_3d_ui(tmp_path: Path) -> None
             assert ws_map["ws-research-01"] is None
 
 
+@pytest.mark.asyncio
+async def test_phase5_pause_blocks_claiming_and_retry_requeues_failed_task(tmp_path: Path) -> None:
+    """Verify paused employees never claim tasks, empty heartbeats preserve pause, and retry requeues safely."""
+    app = create_app(_make_settings(tmp_path), start_health_monitor=False)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+            reg = await api.post(
+                "/api/agents",
+                json={
+                    "id": "phase5-pause-worker",
+                    "displayName": "Pause Test Worker",
+                    "role": "Research Analyst",
+                    "departmentId": "research",
+                },
+            )
+            assert reg.status_code == 201
+
+            t1 = (
+                await api.post(
+                    "/api/tasks",
+                    json={"title": "Pause & Retry Test", "departmentId": "research"},
+                )
+            ).json()
+
+            # Pause employee -> heartbeat preserves pause, claim-next returns None!
+            paused = await api.patch(
+                "/api/agents/phase5-pause-worker/status",
+                json={"status": "paused", "observableActivity": "On break (paused)"},
+            )
+            assert paused.status_code == 200
+            assert paused.json()["status"] == "paused"
+
+            hb = await api.post("/api/agents/phase5-pause-worker/heartbeat", json={})
+            assert hb.status_code == 200
+            assert hb.json()["status"] == "paused"
+
+            blocked_claim = (
+                await api.post(
+                    "/api/tasks/claim-next",
+                    json={"agentId": "phase5-pause-worker", "departmentId": "research"},
+                )
+            ).json()
+            assert blocked_claim["task"] is None
+
+            # Resume employee -> claims task, fails it, then CEO clicks Retry!
+            resumed = await api.patch(
+                "/api/agents/phase5-pause-worker/status",
+                json={"status": "idle", "observableActivity": "Idle"},
+            )
+            assert resumed.status_code == 200
+
+            claimed = (
+                await api.post(
+                    "/api/tasks/claim-next",
+                    json={"agentId": "phase5-pause-worker", "departmentId": "research"},
+                )
+            ).json()
+            assert claimed["task"]["id"] == t1["id"]
+
+            failed = (
+                await api.patch(
+                    f"/api/tasks/{t1['id']}",
+                    json={"status": "failed", "errorMessage": "Temporary network hiccup"},
+                )
+            ).json()
+            assert failed["status"] == "failed"
+
+            retried = (await api.post(f"/api/tasks/{t1['id']}/retry")).json()
+            assert retried["status"] == "queued"
+            assert retried["progressPercent"] == 0
+            assert retried["errorMessage"] is None
+            assert retried["approvalState"] == "not_required"
+
+            # Re-claim & complete cleanly; retrying completed task must return 409
+            reclaimed = (
+                await api.post(
+                    "/api/tasks/claim-next",
+                    json={"agentId": "phase5-pause-worker", "departmentId": "research"},
+                )
+            ).json()
+            assert reclaimed["task"]["id"] == t1["id"]
+            await api.patch(
+                f"/api/tasks/{t1['id']}",
+                json={"status": "completed", "progressPercent": 100, "outputSummary": "Done!"},
+            )
+            retry_done = await api.post(f"/api/tasks/{t1['id']}/retry")
+            assert retry_done.status_code == 409
+
+            # Retrying a gated task re-arms CEO approval so it never bypasses approval!
+            gated = (
+                await api.post(
+                    "/api/tasks",
+                    json={
+                        "title": "Gated Retry Test",
+                        "departmentId": "research",
+                        "requiresApproval": True,
+                    },
+                )
+            ).json()
+            await api.post(
+                f"/api/tasks/{gated['id']}/approval",
+                json={"decision": "reject", "approvedBy": "CEO"},
+            )
+            retried_gated = (await api.post(f"/api/tasks/{gated['id']}/retry")).json()
+            assert retried_gated["status"] == "queued"
+            assert retried_gated["requiresApproval"] is True
+            assert retried_gated["approvalState"] == "pending"
 
 
+@pytest.mark.asyncio
+async def test_phase5_health_configured_providers_and_in_game_real_llm_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify /api/health reports safe provider booleans (no keys!) & in-game real LLM hiring works end-to-end."""
+    import asyncio
+
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    app = create_app(_make_settings(tmp_path), start_health_monitor=False)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+            # 1. Without GOOGLE_API_KEY: /api/health shows gemini=False & hiring managedWorker fails cleanly with 409
+            h0 = (await api.get("/api/health")).json()
+            assert h0["configuredProviders"]["local-demo"] is True
+            assert h0["configuredProviders"]["gemini"] is False
+            assert h0["managedWorkers"] == 0
+
+            missing_resp = await api.post(
+                "/api/agents",
+                json={
+                    "displayName": "Aria Gemini Researcher",
+                    "role": "Research Analyst",
+                    "departmentId": "research",
+                    "modelProvider": "gemini",
+                    "metadata": {"managedWorker": True},
+                },
+            )
+            assert missing_resp.status_code == 409
+            assert missing_resp.json()["code"] == "missing_provider_api_key"
+            assert (await api.get("/api/agents")).json() == []
+
+            # 2. Set GOOGLE_API_KEY -> /api/health exposes ONLY True (never the key!), managed Gemini worker runs!
+            secret_sentinel = "fake-google-secret-never-leak-999"
+            monkeypatch.setenv("GOOGLE_API_KEY", secret_sentinel)
+
+            h1_resp = await api.get("/api/health")
+            assert secret_sentinel not in h1_resp.text
+            h1 = h1_resp.json()
+            assert h1["configuredProviders"]["gemini"] is True
+
+            def _mock_gemini(request: httpx.Request) -> httpx.Response:
+                return httpx.Response(
+                    200,
+                    json={
+                        "candidates": [
+                            {
+                                "content": {
+                                    "parts": [
+                                        {
+                                            "text": "# Q4 Austin Market Note\n\n- Cap rates stabilized around 5.4%."
+                                        }
+                                    ]
+                                }
+                            }
+                        ],
+                        "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 14},
+                    },
+                )
+
+            app.state.demo_pool.llm_transport = httpx.MockTransport(_mock_gemini)
+
+            reg = await api.post(
+                "/api/agents",
+                json={
+                    "id": "real-ui-aria",
+                    "displayName": "Aria Gemini Researcher",
+                    "role": "Research Analyst",
+                    "departmentId": "research",
+                    "modelProvider": "gemini",
+                    "capabilities": ["research", "analysis"],
+                    "metadata": {"managedWorker": True, "pollIntervalSec": 0.05},
+                },
+            )
+            assert reg.status_code == 201
+            assert "real-ui-aria" in app.state.demo_pool.active_agent_ids
+
+            h2 = (await api.get("/api/health")).json()
+            assert h2["managedWorkers"] == 1
+
+            task = (
+                await api.post(
+                    "/api/tasks",
+                    json={"title": "Summarize Austin Q4 Cap Rates", "departmentId": "research"},
+                )
+            ).json()
+
+            for _ in range(60):
+                curr = (await api.get(f"/api/tasks/{task['id']}")).json()
+                if curr["status"] == "completed":
+                    break
+                await asyncio.sleep(0.05)
+
+            done = (await api.get(f"/api/tasks/{task['id']}")).json()
+            assert done["status"] == "completed"
+            assert done["assignedAgentId"] == "real-ui-aria"
+            assert "Q4 Austin Market Note" in (done["outputSummary"] or "")
+            assert "5.4%" in (done["outputDetail"] or "")
 
 
+@pytest.mark.asyncio
+async def test_phase5_nonblocking_multi_profile_hermes_and_chat_completions_fallback(
+    tmp_path: Path,
+) -> None:
+    """Verify Tech Buddy runs non-blockingly alongside Daily Buddy, preserves working status, and falls back to /v1/chat/completions."""
+    import asyncio
+    from app.adapters.base import WillowBackendClient
+    from app.adapters.hermes_bridge import (
+        CachyOSHermesConfig,
+        HermesAgentObservation,
+        HermesSource,
+        ReadOnlyHermesBridge,
+    )
+
+    class DualProfileSource(HermesSource):
+        async def read_agents(self) -> list[HermesAgentObservation]:
+            return [
+                HermesAgentObservation(
+                    external_id="daily-buddy",
+                    display_name="Daily Buddy (Hermes)",
+                    role="CEO Personal Assistant (Hermes)",
+                    department_id="executive",
+                    workstation_id="ws-ceo-pa-01",
+                    status="idle",
+                    observable_activity="Daily Buddy ready",
+                    is_online=True,
+                ),
+                HermesAgentObservation(
+                    external_id="tech-buddy",
+                    display_name="Tech Buddy (Hermes)",
+                    role="Tech Researcher (Hermes)",
+                    department_id="research",
+                    workstation_id="ws-research-01",
+                    status="idle",
+                    observable_activity="Tech Buddy ready",
+                    is_online=True,
+                ),
+            ]
+
+    hit_paths: list[str] = []
+    started_evt = asyncio.Event()
+    release_evt = asyncio.Event()
+
+    async def _mock_tech_hermes(request: httpx.Request) -> httpx.Response:
+        hit_paths.append(request.url.path)
+        if request.url.path == "/v1/chat":
+            return httpx.Response(404, json={"error": "not found"})
+        started_evt.set()
+        await release_evt.wait()
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": "Second Hermes Report\n- Non-blocking dispatch succeeded via /v1/chat/completions!"
+                        }
+                    }
+                ]
+            },
+        )
+
+    tech_cfg = CachyOSHermesConfig(
+        external_id="tech-buddy",
+        display_name="Tech Buddy (Hermes)",
+        role="Tech Researcher (Hermes)",
+        department_id="research",
+        workstation_id="ws-research-01",
+        gateway_host="127.0.0.1",
+        gateway_port=8643,
+        chat_endpoint_path="/v1/chat",
+        enable_task_execution=True,
+    )
+
+    app = create_app(_make_settings(tmp_path), start_health_monitor=False)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with WillowBackendClient(base_url="http://test", transport=transport) as bclient:
+            bridge = ReadOnlyHermesBridge(
+                DualProfileSource(),
+                bclient,
+                execution_configs=[tech_cfg],
+                hermes_transport=httpx.MockTransport(_mock_tech_hermes),
+            )
+            await bridge.sync_once(wait_for_executions=False)
+
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+                task = (
+                    await api.post(
+                        "/api/tasks",
+                        json={
+                            "title": "Audit CachyOS Vulkan drivers",
+                            "assignedAgentId": "hermes-tech-buddy",
+                        },
+                    )
+                ).json()
+                assert task["requiresApproval"] is True
+                await api.post(
+                    f"/api/tasks/{task['id']}/approval",
+                    json={"decision": "approve", "approvedBy": "CEO"},
+                )
+
+                # Non-blocking sync starts Tech Buddy in background without blocking!
+                await bridge.sync_once(wait_for_executions=False)
+                await asyncio.wait_for(started_evt.wait(), timeout=2.0)
+
+                # Another sync heartbeat runs while Tech Buddy is still executing -> Daily Buddy stays idle, Tech Buddy stays WORKING!
+                await bridge.sync_once(wait_for_executions=False)
+                daily_agent = (await api.get("/api/agents/hermes-daily-buddy")).json()
+                tech_agent = (await api.get("/api/agents/hermes-tech-buddy")).json()
+                assert daily_agent["status"] == "idle"
+                assert tech_agent["status"] == "working"
+
+                # Release Tech Buddy -> completes via fallback /v1/chat/completions!
+                release_evt.set()
+                await bridge.await_executions()
+
+                assert hit_paths == ["/v1/chat", "/v1/chat/completions"]
+                done = (await api.get(f"/api/tasks/{task['id']}")).json()
+                assert done["status"] == "completed"
+                assert done["outputSummary"] == "Second Hermes Report"
+                assert done["metadata"]["endpoint"].endswith("/v1/chat/completions")

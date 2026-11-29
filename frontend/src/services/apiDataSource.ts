@@ -2,6 +2,7 @@ import type {
   Agent,
   AgentStatus,
   BackendConnectionStatus,
+  BackendHealthInfo,
   CreateTaskInput,
   OfficeEvent,
   OfficeSnapshot,
@@ -416,6 +417,10 @@ export class ApiOfficeDataSource implements OfficeDataSource {
     });
   }
 
+  async getHealth(): Promise<BackendHealthInfo> {
+    return this.requestJson<BackendHealthInfo>('/health');
+  }
+
   async reviewTaskApproval(
     taskId: string,
     decision: 'approve' | 'reject',
@@ -428,6 +433,12 @@ export class ApiOfficeDataSource implements OfficeDataSource {
         approvedBy: 'CEO',
         ...(note ? { note } : {}),
       }),
+    });
+  }
+
+  async retryTask(taskId: string): Promise<Task> {
+    return this.requestJson<Task>(`/tasks/${encodeURIComponent(taskId)}/retry`, {
+      method: 'POST',
     });
   }
 

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Bot,
   Camera,
+  CheckCircle2,
   FlaskConical,
   Info,
   Loader2,
@@ -28,6 +30,13 @@ import {
   getLiveSimState,
 } from '../office/simulation/officeSimulation';
 import { sfxEngine } from '../office/simulation/sfxEngine';
+
+const PROVIDER_ENV_VARS: Record<string, string> = {
+  gemini: 'GOOGLE_API_KEY',
+  openai: 'OPENAI_API_KEY',
+  anthropic: 'ANTHROPIC_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
+};
 
 function formatEventTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], {
@@ -57,7 +66,9 @@ function AgentRow({
         ? 'PA'
         : agent.id === 'hermes-daily-buddy'
           ? 'DB'
-          : shortName.slice(0, 2).toUpperCase();
+          : agent.id === 'hermes-tech-buddy'
+            ? 'TB'
+            : shortName.slice(0, 2).toUpperCase();
   const badgeBg =
     agent.id === 'agent-receptionist-01' ? '#14B3A1' : appearance.topColor;
   const fallbackFloor =
@@ -66,6 +77,7 @@ function AgentRow({
   const isOfflineReal =
     !agent.isSimulated &&
     (agent.status === 'offline' || agent.connectionState === 'disconnected');
+  const isPausedReal = !agent.isSimulated && !isOfflineReal && agent.status === 'paused';
 
   return (
     <div
@@ -73,7 +85,9 @@ function AgentRow({
         !agent.isSimulated
           ? isOfflineReal
             ? 'border-slate-200 shadow-[0_3px_0_#E2E8F0]'
-            : 'border-[#C5F3DA] shadow-[0_3px_0_#D8F7E5]'
+            : isPausedReal
+              ? 'border-amber-200 shadow-[0_3px_0_#FDE68A]'
+              : 'border-[#C5F3DA] shadow-[0_3px_0_#D8F7E5]'
           : 'border-[#F5E4EC] shadow-[0_3px_0_#F2D9E5]'
       }`}
     >
@@ -102,6 +116,10 @@ function AgentRow({
               <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-200 px-1.5 py-0.5 font-display text-[9px] font-bold text-slate-600">
                 <WifiOff className="h-2.5 w-2.5" />
                 OFFLINE
+              </span>
+            ) : isPausedReal ? (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 font-display text-[9px] font-bold text-amber-800">
+                PAUSED
               </span>
             ) : (
               <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 font-display text-[9px] font-bold text-emerald-700">
@@ -185,6 +203,8 @@ export function ActivityPanel() {
   const departments = useOfficeStore((s) => s.departments);
   const workstations = useOfficeStore((s) => s.workstations);
   const backendStatus = useOfficeStore((s) => s.backendStatus);
+  const backendHealth = useOfficeStore((s) => s.backendHealth);
+  const refreshHealth = useOfficeStore((s) => s.refreshHealth);
   const staffRegisterOpen = useOfficeStore((s) => s.staffRegisterOpen);
   const setStaffRegisterOpen = useOfficeStore((s) => s.setStaffRegisterOpen);
   const registerDraftDepartmentId = useOfficeStore((s) => s.registerDraftDepartmentId);
@@ -222,9 +242,16 @@ export function ActivityPanel() {
     setStaffRegisterOpen,
   ]);
 
+  useEffect(() => {
+    if (activeDrawer === 'staff' && tab === 'register') {
+      void refreshHealth();
+    }
+  }, [activeDrawer, tab, refreshHealth]);
+
   if (activeDrawer !== 'staff') return null;
 
   const isLiveBackend = backendStatus === 'live' || backendStatus === 'reconnecting';
+  const configuredProviders = backendHealth?.configuredProviders ?? { 'local-demo': true };
   const realAgents = agents.filter((a) => !a.isSimulated);
   const simulatedAgents = agents.filter((a) => a.isSimulated);
   const floor2Departments = departments.filter((d) =>
@@ -282,6 +309,17 @@ export function ActivityPanel() {
     }
   };
 
+  const selectedProviderKey = modelProvider.trim().toLowerCase();
+  const selectedProviderEnvVar = PROVIDER_ENV_VARS[selectedProviderKey] ?? null;
+  const isRealManagedCandidate =
+    runtimeType === 'python-worker' && Boolean(selectedProviderEnvVar);
+  const isSelectedProviderReady =
+    selectedProviderKey === 'local-demo' ||
+    !selectedProviderEnvVar ||
+    Boolean(configuredProviders[selectedProviderKey]);
+  const missingKeyBlocked =
+    isRealManagedCandidate && Boolean(backendHealth) && !isSelectedProviderReady;
+
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = displayName.trim();
@@ -289,11 +327,20 @@ export function ActivityPanel() {
       setErrorMsg('Please give your AI employee a display name.');
       return;
     }
+    if (missingKeyBlocked && selectedProviderEnvVar) {
+      setErrorMsg(
+        `Add ${selectedProviderEnvVar} to ~/willow-hq/backend/.env and restart willow-hq.service first (or switch to local-demo).`,
+      );
+      return;
+    }
     setSubmitting(true);
     setErrorMsg(null);
     try {
       const provider = modelProvider.trim() || null;
       const isManagedDemo = provider === 'local-demo';
+      const isManagedReal =
+        runtimeType === 'python-worker' &&
+        Boolean(provider && PROVIDER_ENV_VARS[provider.toLowerCase()]);
       const registered = await registerAgent({
         displayName: trimmed,
         role: role.trim() || 'AI Specialist',
@@ -307,7 +354,11 @@ export function ActivityPanel() {
           .split(',')
           .map((c) => c.trim())
           .filter(Boolean),
-        metadata: isManagedDemo ? { managedDemo: true } : undefined,
+        metadata: isManagedDemo
+          ? { managedDemo: true }
+          : isManagedReal
+            ? { managedWorker: true }
+            : undefined,
       });
       setDisplayName('');
       setWorkstationId('');
@@ -671,14 +722,27 @@ export function ActivityPanel() {
                     </label>
                     <select
                       value={modelProvider}
-                      onChange={(e) => setModelProvider(e.target.value)}
+                      onChange={(e) => {
+                        setModelProvider(e.target.value);
+                        setErrorMsg(null);
+                      }}
                       className="game-input"
                     >
-                      <option value="local-demo">local-demo (Free Live Demo)</option>
-                      <option value="gemini">gemini</option>
-                      <option value="openai">openai (ChatGPT)</option>
-                      <option value="anthropic">anthropic (Claude)</option>
-                      <option value="openrouter">openrouter</option>
+                      <option value="local-demo">local-demo (Free Live Demo — Ready)</option>
+                      <option value="gemini">
+                        gemini — {configuredProviders.gemini ? 'Ready (.env ✓)' : 'Needs GOOGLE_API_KEY'}
+                      </option>
+                      <option value="openrouter">
+                        openrouter —{' '}
+                        {configuredProviders.openrouter ? 'Ready (.env ✓)' : 'Needs OPENROUTER_API_KEY'}
+                      </option>
+                      <option value="openai">
+                        openai — {configuredProviders.openai ? 'Ready (.env ✓)' : 'Needs OPENAI_API_KEY'}
+                      </option>
+                      <option value="anthropic">
+                        anthropic —{' '}
+                        {configuredProviders.anthropic ? 'Ready (.env ✓)' : 'Needs ANTHROPIC_API_KEY'}
+                      </option>
                       <option value="">Unassigned</option>
                     </select>
                   </div>
@@ -697,11 +761,45 @@ export function ActivityPanel() {
                   />
                 </div>
 
-                <p className="text-[10px] font-bold text-[#8A7465]">
-                  {modelProvider === 'local-demo'
-                    ? 'local-demo spawns a live zero-token worker inside Willow HQ immediately — ready to test TASKS!'
-                    : 'API keys stay strictly in backend/.env — never entered in the browser.'}
-                </p>
+                {runtimeType === 'hermes' ? (
+                  <div className="rounded-xl border-2 border-[#B7ECE4] bg-[#ECFDFA] px-2.5 py-2 text-[10px] font-bold text-[#0F6960]">
+                    Hermes employees (like Daily Buddy &amp; Tech Buddy) connect live via{' '}
+                    <code>willow-hermes-bridge.service</code> and{' '}
+                    <code>backend/hermes_profiles.json</code> — no browser API keys needed.
+                  </div>
+                ) : selectedProviderKey === 'local-demo' ? (
+                  <div className="flex items-start gap-1.5 rounded-xl border-2 border-[#B7ECCB] bg-[#ECFDF3] px-2.5 py-1.5 text-[10px] font-bold text-[#146B3A]">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1D9A53]" />
+                    <span>
+                      Spawns a live zero-token demo employee inside Willow HQ immediately — ready to
+                      claim &amp; finish tasks!
+                    </span>
+                  </div>
+                ) : missingKeyBlocked && selectedProviderEnvVar ? (
+                  <div className="flex items-start gap-1.5 rounded-xl border-2 border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-bold text-amber-900">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    <span>
+                      <code>{selectedProviderEnvVar}</code> is not set in{' '}
+                      <code>~/willow-hq/backend/.env</code> yet. Add it &amp; restart{' '}
+                      <code>willow-hq.service</code> (or pick <strong>local-demo</strong> for
+                      instant free testing).
+                    </span>
+                  </div>
+                ) : isRealManagedCandidate && isSelectedProviderReady ? (
+                  <div className="flex items-start gap-1.5 rounded-xl border-2 border-[#B7ECCB] bg-[#ECFDF3] px-2.5 py-2 text-[10px] font-bold text-[#146B3A]">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1D9A53]" />
+                    <span>
+                      <strong>Ready!</strong> Starts a live <strong>{selectedProviderKey}</strong>{' '}
+                      employee right inside Willow HQ using <code>{selectedProviderEnvVar}</code>{' '}
+                      from <code>backend/.env</code> — no extra terminal needed!
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-[10px] font-bold text-[#8A7465]">
+                    API keys stay strictly in <code>backend/.env</code> — never entered in the
+                    browser.
+                  </p>
+                )}
 
                 {errorMsg && (
                   <div className="rounded-xl border-2 border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700">
@@ -719,7 +817,7 @@ export function ActivityPanel() {
                   </button>
                   <button
                     type="submit"
-                    disabled={!isLiveBackend || submitting}
+                    disabled={!isLiveBackend || submitting || missingKeyBlocked}
                     className="game-btn game-btn-mint px-4 py-1.5 text-xs"
                   >
                     {submitting ? (

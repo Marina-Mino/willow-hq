@@ -236,6 +236,8 @@ class HealthResponse(CamelModel):
     health_check_interval_sec: float
     websocket_clients: int
     auth_enabled: bool
+    configured_providers: dict[str, bool] = Field(default_factory=dict)
+    managed_workers: int = 0
     stats: OfficeStats
 
 

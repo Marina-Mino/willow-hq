@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from fastapi import APIRouter, Query, Request
 
 from app import __version__
@@ -19,11 +21,23 @@ from app.models import (
 router = APIRouter(prefix="/api", tags=["office"])
 
 
+def get_configured_providers() -> dict[str, bool]:
+    """Return safe boolean availability for each AI provider (NEVER exposes key values)."""
+    return {
+        "local-demo": True,
+        "gemini": bool(os.getenv("GOOGLE_API_KEY", "").strip()),
+        "openai": bool(os.getenv("OPENAI_API_KEY", "").strip()),
+        "anthropic": bool(os.getenv("ANTHROPIC_API_KEY", "").strip()),
+        "openrouter": bool(os.getenv("OPENROUTER_API_KEY", "").strip()),
+    }
+
+
 @router.get("/health", response_model=HealthResponse)
 async def get_health(request: Request) -> HealthResponse:
     db = request.app.state.db
     events = request.app.state.event_manager
     settings = request.app.state.settings
+    demo_pool = getattr(request.app.state, "demo_pool", None)
 
     db_ok = await db.ping()
     stats = await db.get_stats()
@@ -36,6 +50,8 @@ async def get_health(request: Request) -> HealthResponse:
         health_check_interval_sec=settings.health_check_interval_sec,
         websocket_clients=events.client_count,
         auth_enabled=bool(settings.api_key),
+        configured_providers=get_configured_providers(),
+        managed_workers=len(demo_pool.active_agent_ids) if demo_pool is not None else 0,
         stats=stats,
     )
 

@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardList,
   Clock,
+  Copy,
+  Download,
   FlaskConical,
   Loader2,
   Plus,
   RefreshCw,
+  RotateCcw,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -78,9 +82,69 @@ function formatShortTime(iso: string | null | undefined): string {
   });
 }
 
+function buildDeliverableMarkdown(task: Task, assigneeName: string | null): string {
+  const lines = [
+    `# ${task.title}`,
+    '',
+    `- **Status:** ${task.status}`,
+    `- **Priority:** ${task.priority}`,
+    `- **Employee:** ${assigneeName ?? 'Unassigned'}`,
+    `- **Created:** ${task.createdAt}`,
+  ];
+  if (task.completedAt) {
+    lines.push(`- **Completed:** ${task.completedAt}`);
+  }
+  if (task.description) {
+    lines.push('', '## Brief', '', task.description);
+  }
+  if (task.outputSummary) {
+    lines.push('', '## Summary', '', task.outputSummary);
+  }
+  if (task.outputDetail) {
+    lines.push('', '## Deliverable', '', task.outputDetail);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+function slugifyFilename(title: string): string {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return `${slug || 'willow-deliverable'}.md`;
+}
+
+async function copyTextSafe(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below for non-HTTPS LAN / Tailscale HTTP contexts
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', 'true');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Cute Adopt-Me-styled Tasks & Dispatch modal:
  * - View queued, active, completed, and failed tasks with live progress bars & output viewer
+ * - Copy or download deliverables (.md) and 1-click Retry on failed/cancelled tasks
  * - Dispatch new tasks directly to a Floor 2 department or specific real AI employee
  * - Explicit CEO Approval Gate (Approve / Reject) for Hermes or gated Floor 2 tasks
  */
@@ -100,7 +164,9 @@ export function TasksModal() {
   const createTask = useOfficeStore((s) => s.createTask);
   const assignTask = useOfficeStore((s) => s.assignTask);
   const reviewTaskApproval = useOfficeStore((s) => s.reviewTaskApproval);
+  const retryTask = useOfficeStore((s) => s.retryTask);
   const cancelTask = useOfficeStore((s) => s.cancelTask);
+  const pushToast = useOfficeStore((s) => s.pushToast);
   const selectAgent = useOfficeStore((s) => s.selectAgent);
   const setInteractionMode = useOfficeStore((s) => s.setInteractionMode);
   const setActiveFloorView = useOfficeStore((s) => s.setActiveFloorView);
@@ -119,6 +185,8 @@ export function TasksModal() {
   const [requiresApproval, setRequiresApproval] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [approvalBusyId, setApprovalBusyId] = useState<string | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [copiedTaskId, setCopiedTaskId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
 
@@ -139,10 +207,14 @@ export function TasksModal() {
   const realAgents = agents.filter((a) => !a.isSimulated);
   const selectedAssignee = realAgents.find((a) => a.id === assignedAgentId) ?? null;
   const isHermesSelected = selectedAssignee?.runtimeType === 'hermes';
-  const isSelectedReadOnlyHermes =
-    isHermesSelected && selectedAssignee?.metadata?.bridgeMode !== 'controlled_execution';
-  const floor2Departments = departments.filter((d) =>
-    FLOOR2_DEPARTMENT_IDS.includes(d.id),
+  const isSelectedControlledHermes =
+    isHermesSelected && selectedAssignee?.metadata?.bridgeMode === 'controlled_execution';
+  const isSelectedReadOnlyHermes = isHermesSelected && !isSelectedControlledHermes;
+  const hasRealExecutiveAgent = realAgents.some((a) => a.departmentId === 'executive');
+  const dispatchDepartments = departments.filter(
+    (d) =>
+      FLOOR2_DEPARTMENT_IDS.includes(d.id) ||
+      (hasRealExecutiveAgent && d.id === 'executive'),
   );
 
   const filteredTasks = tasks.filter((task) => {
@@ -170,6 +242,16 @@ export function TasksModal() {
     setReconnecting(true);
     await reconnectBackend();
     setReconnecting(false);
+  };
+
+  const handleAssigneeSelect = (nextAgentId: string) => {
+    setAssignedAgentId(nextAgentId);
+    if (nextAgentId) {
+      const target = realAgents.find((a) => a.id === nextAgentId);
+      if (target) {
+        setDepartmentId(target.departmentId);
+      }
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -228,12 +310,57 @@ export function TasksModal() {
     }
   };
 
+  const handleRetry = async (task: Task) => {
+    setRetryingId(task.id);
+    try {
+      await retryTask(task.id);
+      setExpandedTaskId(task.id);
+    } catch {
+      // ignore transient error
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
   const handleCancel = async (task: Task) => {
     try {
       await cancelTask(task.id);
     } catch {
       // ignore
     }
+  };
+
+  const handleCopyDeliverable = async (task: Task) => {
+    const text = task.outputDetail || task.outputSummary || '';
+    if (!text) return;
+    const ok = await copyTextSafe(text);
+    if (ok) {
+      sfxEngine.playUiClick();
+      setCopiedTaskId(task.id);
+      window.setTimeout(() => {
+        setCopiedTaskId((curr) => (curr === task.id ? null : curr));
+      }, 2000);
+    }
+  };
+
+  const handleDownloadDeliverable = (task: Task, assigneeName: string | null) => {
+    const md = buildDeliverableMarkdown(task, assigneeName);
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const filename = slugifyFilename(task.title);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    sfxEngine.playUiPopOpen();
+    pushToast({
+      tone: 'mint',
+      title: 'Deliverable Saved!',
+      message: `Downloaded ${filename}`,
+    });
   };
 
   return (
@@ -495,6 +622,30 @@ export function TasksModal() {
                             </div>
                           )}
 
+                        {/* Inline Retry Bar for failed or cancelled real tasks */}
+                        {isLiveBackend &&
+                          !task.isSimulated &&
+                          (task.status === 'failed' || task.status === 'cancelled') && (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#FFE3B8] bg-[#FFF8EB] px-2.5 py-1.5">
+                              <span className="text-[11px] font-bold text-[#9A5306]">
+                                {task.status === 'failed'
+                                  ? 'Task failed — requeue to try again?'
+                                  : 'Cancelled — requeue anytime'}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={retryingId === task.id}
+                                onClick={() => void handleRetry(task)}
+                                className="game-btn game-btn-honey px-2.5 py-1 text-[11px]"
+                              >
+                                <RotateCcw
+                                  className={`h-3 w-3 ${retryingId === task.id ? 'animate-spin' : ''}`}
+                                />
+                                Retry
+                              </button>
+                            </div>
+                          )}
+
                         {/* Live Progress Bar for in-progress tasks */}
                         {task.status === 'in_progress' && (
                           <div className="mt-2">
@@ -534,8 +685,39 @@ export function TasksModal() {
 
                             {task.outputSummary && (
                               <div className="rounded-2xl border-2 border-[#B7ECCB] bg-[#ECFDF3] p-2.5">
-                                <div className="font-display text-[10px] font-bold uppercase text-[#147A40]">
-                                  Output Summary
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-display text-[10px] font-bold uppercase text-[#147A40]">
+                                    Output Summary
+                                  </span>
+                                  {!task.outputDetail && (
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCopyDeliverable(task)}
+                                        className="game-btn game-btn-cream px-2 py-0.5 text-[10px]"
+                                      >
+                                        {copiedTaskId === task.id ? (
+                                          <Check className="h-3 w-3 text-emerald-600" />
+                                        ) : (
+                                          <Copy className="h-3 w-3" />
+                                        )}
+                                        {copiedTaskId === task.id ? 'Copied!' : 'Copy'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleDownloadDeliverable(
+                                            task,
+                                            assignee?.displayName ?? null,
+                                          )
+                                        }
+                                        className="game-btn game-btn-mint px-2 py-0.5 text-[10px]"
+                                      >
+                                        <Download className="h-3 w-3" />
+                                        .md
+                                      </button>
+                                    </div>
+                                  )}
                                 </div>
                                 <p className="mt-0.5 text-xs font-bold text-[#146B3A]">
                                   {task.outputSummary}
@@ -545,10 +727,39 @@ export function TasksModal() {
 
                             {task.outputDetail && (
                               <div className="rounded-2xl border-2 border-[#EDE2FF] bg-[#FAF6FF] p-2.5">
-                                <div className="font-display text-[10px] font-bold uppercase text-[#6F4EA8]">
-                                  Full Deliverable Output
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-display text-[10px] font-bold uppercase text-[#6F4EA8]">
+                                    Full Deliverable Output
+                                  </span>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleCopyDeliverable(task)}
+                                      className="game-btn game-btn-cream px-2 py-0.5 text-[10px]"
+                                    >
+                                      {copiedTaskId === task.id ? (
+                                        <Check className="h-3 w-3 text-emerald-600" />
+                                      ) : (
+                                        <Copy className="h-3 w-3" />
+                                      )}
+                                      {copiedTaskId === task.id ? 'Copied!' : 'Copy'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleDownloadDeliverable(
+                                          task,
+                                          assignee?.displayName ?? null,
+                                        )
+                                      }
+                                      className="game-btn game-btn-mint px-2 py-0.5 text-[10px]"
+                                    >
+                                      <Download className="h-3 w-3" />
+                                      Download .md
+                                    </button>
+                                  </div>
                                 </div>
-                                <pre className="game-scroll mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap font-sans text-[11px] font-semibold leading-relaxed text-[#3D2C24]">
+                                <pre className="game-scroll mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap font-sans text-[11px] font-semibold leading-relaxed text-[#3D2C24]">
                                   {task.outputDetail}
                                 </pre>
                               </div>
@@ -687,7 +898,7 @@ export function TasksModal() {
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="mb-1 block font-display text-xs font-bold text-[#5C493E]">
-                    Floor 2 Department
+                    Department
                   </label>
                   <select
                     value={departmentId}
@@ -695,7 +906,7 @@ export function TasksModal() {
                     className="game-input"
                   >
                     <option value="">Any Department</option>
-                    {floor2Departments.map((d) => (
+                    {dispatchDepartments.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}
                       </option>
@@ -709,7 +920,7 @@ export function TasksModal() {
                   </label>
                   <select
                     value={assignedAgentId}
-                    onChange={(e) => setAssignedAgentId(e.target.value)}
+                    onChange={(e) => handleAssigneeSelect(e.target.value)}
                     className="game-input"
                   >
                     <option value="">Auto-claim by worker</option>
@@ -722,11 +933,27 @@ export function TasksModal() {
                 </div>
               </div>
 
+              {isSelectedControlledHermes && (
+                <div className="rounded-2xl border-2 border-[#B7ECCB] bg-[#ECFDF3] px-3 py-2 text-[11px] font-bold text-[#146B3A]">
+                  <strong>{selectedAssignee?.displayName}</strong> has{' '}
+                  <strong>Controlled Execution</strong> enabled! After you dispatch, click{' '}
+                  <strong>Approve</strong> in the Task Queue to send it to your local Hermes profile.
+                </div>
+              )}
+
               {isSelectedReadOnlyHermes && (
                 <div className="rounded-2xl border-2 border-[#B7ECE4] bg-[#ECFDFA] px-3 py-2 text-[11px] font-bold text-[#0F6960]">
                   {selectedAssignee?.displayName} is in <strong>Read-Only mode</strong> (0 API
-                  tokens) — tasks stay queued for reference unless opt-in execution is enabled or
-                  you assign a Floor 2 AI worker.
+                  tokens) — tasks stay queued for reference. To dispatch executable tasks to Hermes,
+                  use your second profile (<strong>Tech Buddy</strong>) or a Floor 2 AI worker.
+                </div>
+              )}
+
+              {selectedAssignee && selectedAssignee.status === 'paused' && (
+                <div className="rounded-2xl border-2 border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-800">
+                  <strong>{selectedAssignee.displayName}</strong> is currently{' '}
+                  <strong>Paused</strong> (on break) — this task will stay queued until you click{' '}
+                  <strong>Resume</strong> on their inspector card.
                 </div>
               )}
 

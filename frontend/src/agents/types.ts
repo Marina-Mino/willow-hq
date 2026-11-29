@@ -244,6 +244,45 @@ export interface OfficeSnapshot {
   isSimulated: boolean;
 }
 
+export interface BackendHealthStats {
+  totalAgents: number;
+  connectedAgents: number;
+  workingAgents: number;
+  offlineAgents: number;
+  queuedTasks: number;
+  inProgressTasks: number;
+  completedTasks: number;
+  failedTasks: number;
+  occupiedWorkstations: number;
+  availableFloor2Workstations: number;
+}
+
+export interface BackendHealthInfo {
+  status: 'ok' | 'degraded';
+  service: string;
+  version: string;
+  database: 'ok' | 'error';
+  serverTime: string;
+  heartbeatTimeoutSec: number;
+  healthCheckIntervalSec: number;
+  websocketClients: number;
+  authEnabled: boolean;
+  configuredProviders: Record<string, boolean>;
+  managedWorkers: number;
+  stats: BackendHealthStats;
+}
+
+export type OfficeToastTone = 'mint' | 'rose' | 'amber' | 'sky';
+
+export interface OfficeToast {
+  id: string;
+  tone: OfficeToastTone;
+  title: string;
+  message: string;
+  taskId?: string | null;
+  agentId?: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // Phase 2 Mutation Inputs (safe frontend -> FastAPI backend contracts)
 // ---------------------------------------------------------------------------

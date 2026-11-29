@@ -69,13 +69,45 @@ This spawns 3 zero-token specialists across **Floor 2** (`Research`, `Developmen
 - Click **Approve** (mint button) right on the task card in Willow HQ's `TASKS` drawer to release it for execution, or **Reject** (red button) to cancel it cleanly.
 - **Daily Buddy stays strictly Read-Only (`0` tokens)** by default! Tasks assigned to a read-only Hermes agent stay safely queued for reference unless you explicitly pass `--enable-task-execution` or set `"enableTaskExecution": true` in `hermes_profiles.json`.
 
-### Adding Tech Buddy as a Second Hermes Profile Later
-When you're ready to create a separate Hermes profile for **Tech Buddy** (e.g., running on `127.0.0.1:8643` with `~/.hermes-tech`):
-1. Copy `backend/hermes_profiles.example.json` to `backend/hermes_profiles.json`.
-2. Flip `"enabled": true` on `tech-buddy` (leaving `daily-buddy` read-only on `:8642` at Floor 3 `ws-ceo-pa-01`, and `tech-buddy` on `:8643` at Floor 2 Research `ws-research-01`).
-3. Inspect both profiles together:
+### Adding Tech Buddy as a Second Hermes Profile (With Live Task Dispatch!)
+When you're ready to create a separate Hermes profile for **Tech Buddy** so you can dispatch real tasks to it from Willow HQ while keeping **Daily Buddy** 100% read-only (`0` tokens) and untouched:
+
+1. **Keep Daily Buddy untouched on `:8642` (`~/.hermes`)** — never touch your Willow Journal Tailscale Funnel (`:8443 -> 127.0.0.1:8642/v1/chat`).
+2. **Start your second Hermes profile on port `8643`** with its own home directory (`~/.hermes-tech`) so its skills, memory, and conversations stay completely isolated from Daily Buddy.
+3. **Create your multi-profile manifest** (copy from the template):
+   ```bash
+   cd ~/willow-hq/backend
+   cp hermes_profiles.example.json hermes_profiles.json
+   ```
+   Open `hermes_profiles.json` and change `"enabled": false` → `"enabled": true` under `tech-buddy`.
+   - `daily-buddy` stays `"enableTaskExecution": false` (Read-Only on Floor 3 `ws-ceo-pa-01`).
+   - `tech-buddy` already has `"enableTaskExecution": true` (Controlled Execution on Floor 2 Research `ws-research-01`).
+4. **Inspect both profiles together (0 tokens spent):**
    ```bash
    cd ~/willow-hq/backend
    .venv/bin/python -m app.adapters.hermes_bridge --profiles-config hermes_profiles.json --inspect
    ```
-4. Switch your `willow-hermes-bridge.service` `ExecStart` line to the `--profiles-config` line already prepared inside the template!
+   Confirm `gatewayReachable: true` for **both** `127.0.0.1:8642` (Daily Buddy) and `127.0.0.1:8643` (Tech Buddy).
+5. **Switch `willow-hermes-bridge.service` to `--profiles-config`** (preserve your working `PYTHONPATH` line — ONLY edit `ExecStart` to append `--profiles-config /home/$USER/willow-hq/backend/hermes_profiles.json`), then reload & restart:
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user restart willow-hermes-bridge.service
+   ```
+6. **Dispatch & Approve in the 3D Office:**
+   - Open **TASKS → Dispatch Task**, select **Tech Buddy (Hermes)** as the assignee, and click **Dispatch Task**.
+   - An amber **Needs CEO Approval** toast pops up — click **Approve** on the task card in **TASKS**.
+   - Tech Buddy claims the task non-blockingly (never interrupting Daily Buddy!), runs it on `127.0.0.1:8643` (auto-supporting both `/v1/chat` and `/v1/chat/completions`), and delivers the finished Markdown right back to Willow HQ where you can **Copy** or **Download `.md`**!
+
+---
+
+## 4. Phase 5 — Hiring Real Floor 2 AI Employees Directly Inside the 3D Game
+
+You don't even need a separate terminal or `willow-team.service` to hire real Floor 2 AI employees:
+1. Click the green **`LIVE`** pill in the top-left HUD to open **HQ HEALTH & PROVIDERS** and see which AI providers are **`READY`** vs **`NOT SET`**.
+2. Add any API key(s) you want (e.g. `GOOGLE_API_KEY=...`, `OPENROUTER_API_KEY=...`, `OPENAI_API_KEY=...`, or `ANTHROPIC_API_KEY=...`) to `~/willow-hq/backend/.env` (never in the browser!).
+3. Restart Willow HQ (do **not** overwrite your custom `~/.config/systemd/user/*.service` files!):
+   ```bash
+   systemctl --user restart willow-hq.service
+   ```
+4. Open **STAFF → Add AI** inside the 3D Office — ready providers now show **`Ready (.env ✓)`**! Pick one, click **Spawn on Floor 2**, and FastAPI automatically runs that real AI employee in-process!
+5. Click any Floor 2 employee's card to **Pause Employee (Break)** / **Resume Employee**, click **Retry** on any failed or cancelled task, and use **Copy** / **Download `.md`** on completed deliverables!

@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { ActivityPanel } from './dashboard/ActivityPanel';
 import { ControlsHint } from './dashboard/ControlsHint';
+import { HealthModal } from './dashboard/HealthModal';
 import { InspectorPanel } from './dashboard/InspectorPanel';
 import { PlacesModal } from './dashboard/PlacesModal';
 import { SideMenu } from './dashboard/SideMenu';
 import { TasksModal } from './dashboard/TasksModal';
+import { ToastStack } from './dashboard/ToastStack';
 import { TopBar } from './dashboard/TopBar';
 import { useOfficeStore } from './hooks/useOfficeStore';
 import { OfficeScene } from './office/scenes/OfficeScene';
@@ -70,7 +72,9 @@ export function App() {
       <PlacesModal />
       <ActivityPanel />
       <TasksModal />
+      <HealthModal />
       <InspectorPanel />
+      <ToastStack />
       <ControlsHint />
 
       {isLoading && (

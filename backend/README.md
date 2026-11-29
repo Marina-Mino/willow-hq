@@ -47,15 +47,15 @@ WAL mode and foreign keys are enabled on startup:
 
 | Group | Method & Path | Purpose |
 |---|---|---|
-| Office | `GET /api/health` | Service health, DB check, WebSocket client count, live stats |
+| Office | `GET /api/health` | Service health, DB check, WS count, safe provider availability booleans (`configuredProviders`), managed worker count, live stats |
 | | `GET /api/snapshot` | Full camelCase `OfficeSnapshot` (`departments`, `workstations`, `agents`, `tasks`, `recentEvents`, `stats`) |
 | | `GET /api/workstations` | List workstations (`?departmentId=&availableOnly=true`) |
 | | `GET /api/events` | Recent event log (`?limit=50&agentId=&taskId=&type=`) |
 | Agents | `GET /api/agents` | List agents (`?departmentId=&status=&runtimeType=&connectionState=`) |
-| | `POST /api/agents` | Register or idempotently re-register an agent (auto-assigns open Floor 2 desk) |
+| | `POST /api/agents` | Register or idempotently re-register an agent (auto-assigns open Floor 2 desk; runs managed in-process Demo/LLM workers) |
 | | `GET /api/agents/{id}` | Inspect single agent |
-| | `PATCH /api/agents/{id}/status` | Update status, observable activity, `currentTaskId`, metadata |
-| | `POST /api/agents/{id}/heartbeat` | Record heartbeat & auto-reconnect disconnected agents |
+| | `PATCH /api/agents/{id}/status` | Update status (`idle`/`working`/`paused`/etc.), observable activity, `currentTaskId`, metadata |
+| | `POST /api/agents/{id}/heartbeat` | Record heartbeat & auto-reconnect disconnected agents (empty payload preserves `paused`) |
 | | `PATCH /api/agents/{id}/workstation` | Move / assign / clear an agent's workstation |
 | | `POST /api/agents/{id}/disconnect` | Gracefully mark an agent `offline` / `disconnected` |
 | | `DELETE /api/agents/{id}` | Unregister agent and release its workstation |
@@ -64,8 +64,9 @@ WAL mode and foreign keys are enabled on startup:
 | | `GET /api/tasks/{id}` | Inspect task including `outputSummary`, `outputDetail`, `errorMessage` |
 | | `PATCH /api/tasks/{id}` | Assign, start, report progress, complete, fail, or cancel task |
 | | `POST /api/tasks/{id}/approval` | Explicit CEO approve / reject gate for controlled or Hermes tasks |
+| | `POST /api/tasks/{id}/retry` | Safely requeue a `failed` or `cancelled` task (re-gating approval if required) |
 | | `POST /api/tasks/{id}/claim` | Atomically claim a specific queued task (enforces CEO approval gate) |
-| | `POST /api/tasks/claim-next` | Atomically claim highest-priority matching queued task for a worker |
+| | `POST /api/tasks/claim-next` | Atomically claim highest-priority matching queued task (skips `paused`/`offline` workers) |
 | Realtime | `WS /ws/office` | Live event stream (`hello`, `event`, bidirectional `ping`/`pong` keepalive) |
 
 ---

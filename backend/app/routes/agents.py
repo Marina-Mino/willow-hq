@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, Depends, Query, Request, Response, status
 
 from app.auth import verify_api_key
+from app.managers.demo_worker_pool import validate_managed_register_request
 from app.models import (
     Agent,
     AgentDisconnectRequest,
@@ -51,6 +52,7 @@ async def register_agent(
     request: Request,
     response: Response,
 ) -> Agent:
+    validate_managed_register_request(payload)
     registry = request.app.state.agent_registry
     agent, created = await registry.register_agent(payload)
     demo_pool = getattr(request.app.state, "demo_pool", None)

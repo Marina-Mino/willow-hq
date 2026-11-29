@@ -247,6 +247,59 @@ class TaskManager:
             )
         return updated
 
+    async def retry_task(self, task_id: str) -> Task:
+        """Safely requeue a failed or cancelled task (re-gating approval if required)."""
+        now = utc_now_iso()
+        async with self.db.transaction() as conn:
+            async with conn.execute("SELECT * FROM tasks WHERE id = ?;", (task_id,)) as cur:
+                row = await cur.fetchone()
+            if row is None:
+                raise NotFoundError(f"Task '{task_id}' not found.", code="task_not_found")
+            prev = row_to_task(row)
+
+            if prev.status not in {"failed", "cancelled"}:
+                raise ConflictError(
+                    f"Only failed or cancelled tasks can be retried (current status: '{prev.status}').",
+                    code="task_not_retryable",
+                )
+
+            next_approval = "pending" if prev.requires_approval else "not_required"
+            await conn.execute(
+                """
+                UPDATE tasks
+                SET status = 'queued',
+                    approval_state = ?,
+                    approved_at = NULL,
+                    approved_by = NULL,
+                    approval_note = NULL,
+                    started_at = NULL,
+                    completed_at = NULL,
+                    progress_percent = 0,
+                    output_summary = NULL,
+                    output_detail = NULL,
+                    error_message = NULL,
+                    updated_at = ?
+                WHERE id = ?;
+                """,
+                (next_approval, now, task_id),
+            )
+            async with conn.execute("SELECT * FROM tasks WHERE id = ?;", (task_id,)) as cur:
+                updated_row = await cur.fetchone()
+            assert updated_row is not None
+            updated = row_to_task(updated_row)
+
+        task_payload = updated.model_dump(mode="json", by_alias=True)
+        approval_suffix = " (awaiting CEO approval)" if updated.requires_approval else ""
+        await self.events.emit(
+            "task.created",
+            f"Task retried and re-queued: '{updated.title}'{approval_suffix}.",
+            agent_id=updated.assigned_agent_id,
+            task_id=updated.id,
+            is_simulated=updated.is_simulated,
+            payload={"task": task_payload, "retried": True},
+        )
+        return updated
+
     async def claim_task(self, task_id: str, req: TaskClaimRequest) -> Task:
         """Atomically claim a specific queued task for an agent and transition it to in_progress."""
         now = utc_now_iso()
@@ -297,6 +350,9 @@ class TaskManager:
                     f"Agent '{req.agent_id}' not found.", code="agent_not_found"
                 )
             agent = row_to_agent(agent_row)
+
+            if agent.status in {"paused", "offline"}:
+                return None
 
             effective_dept = req.department_id or agent.department_id
             effective_caps = {

@@ -766,7 +766,7 @@ def _extract_hermes_reply(payload: Any) -> str:
                     return msg["content"].strip()
                 if isinstance(first.get("text"), str):
                     return first["text"].strip()
-        for key in ("response", "reply", "content", "text", "output"):
+        for key in ("response", "reply", "content", "text", "output", "message"):
             val = payload.get(key)
             if isinstance(val, str) and val.strip():
                 return val.strip()
@@ -796,6 +796,7 @@ class ReadOnlyHermesBridge:
         self.poll_interval_sec = poll_interval_sec
         self._registered_ids: set[str] = set()
         self._online_ids: set[str] = set()
+        self._active_exec_tasks: dict[str, asyncio.Task[bool]] = {}
         self._stop_event = asyncio.Event()
         self._hermes_transport = hermes_transport
         self._execution_targets: dict[str, CachyOSHermesConfig] = {
@@ -806,6 +807,22 @@ class ReadOnlyHermesBridge:
 
     def request_stop(self) -> None:
         self._stop_event.set()
+
+    def _is_executing_task(self, agent_id: str) -> bool:
+        task = self._active_exec_tasks.get(agent_id)
+        if task is None:
+            return False
+        if task.done():
+            self._active_exec_tasks.pop(agent_id, None)
+            return False
+        return True
+
+    async def await_executions(self) -> None:
+        """Wait for any in-flight controlled Hermes task executions to finish."""
+        pending = [t for t in self._active_exec_tasks.values() if not t.done()]
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        self._active_exec_tasks.clear()
 
     async def _register_observation(self, obs: HermesAgentObservation) -> None:
         agent_id = obs.willow_agent_id
@@ -876,7 +893,13 @@ class ReadOnlyHermesBridge:
             return False
 
         path = cfg.chat_endpoint_path if cfg.chat_endpoint_path.startswith("/") else f"/{cfg.chat_endpoint_path}"
-        endpoint = f"http://{cfg.gateway_host}:{cfg.gateway_port}{path}"
+        base = f"http://{cfg.gateway_host}:{cfg.gateway_port}"
+        candidate_endpoints = [f"{base}{path}"]
+        if path == "/v1/chat":
+            candidate_endpoints.append(f"{base}/v1/chat/completions")
+        elif path == "/v1/chat/completions":
+            candidate_endpoints.append(f"{base}/v1/chat")
+
         prompt = f"Task from Willow Headquarters CEO:\nTitle: {task.title}\n"
         if task.description:
             prompt += f"\nInstructions:\n{task.description}\n"
@@ -888,43 +911,69 @@ class ReadOnlyHermesBridge:
                 progressPercent=30,
                 observableActivity=f"Hermes working on: {task.title}",
             )
+            used_endpoint = candidate_endpoints[0]
+            resp: httpx.Response | None = None
             async with httpx.AsyncClient(
                 timeout=cfg.task_execution_timeout_sec,
                 transport=self._hermes_transport,
             ) as http_client:
-                resp = await http_client.post(
-                    endpoint,
-                    json={
-                        "model": cfg.model_id or "nous",
-                        "messages": [{"role": "user", "content": prompt}],
-                    },
-                )
-            if resp.status_code >= 400:
-                raise RuntimeError(f"Hermes local endpoint returned HTTP {resp.status_code}")
+                for idx, endpoint in enumerate(candidate_endpoints):
+                    used_endpoint = endpoint
+                    resp = await http_client.post(
+                        endpoint,
+                        json={
+                            "model": cfg.model_id or "nous",
+                            "message": prompt,
+                            "messages": [{"role": "user", "content": prompt}],
+                        },
+                    )
+                    if resp.status_code in {404, 405} and idx + 1 < len(candidate_endpoints):
+                        continue
+                    break
 
-            text = _extract_hermes_reply(resp.json()) or "Completed by Hermes."
+            assert resp is not None
+            if resp.status_code >= 400:
+                raise RuntimeError(
+                    f"Hermes local endpoint ({used_endpoint}) returned HTTP {resp.status_code}"
+                )
+
+            try:
+                body_data = resp.json()
+                text = _extract_hermes_reply(body_data) or resp.text.strip() or "Completed by Hermes."
+            except ValueError:
+                text = resp.text.strip() or "Completed by Hermes."
+
             first_line = next(
                 (ln.strip("#* -") for ln in text.splitlines() if ln.strip()),
                 f"Completed: {task.title}",
             )
-            await self.client.update_task(
-                task.id,
-                status="completed",
-                progressPercent=100,
-                outputSummary=first_line[:240],
-                outputDetail=text,
-                metadata={"executedBy": agent_id, "endpoint": endpoint},
-            )
+            try:
+                await self.client.update_task(
+                    task.id,
+                    status="completed",
+                    progressPercent=100,
+                    outputSummary=first_line[:240],
+                    outputDetail=text,
+                    metadata={"executedBy": agent_id, "endpoint": used_endpoint},
+                )
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code != 409:
+                    raise
             return True
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:
-            await self.client.update_task(
-                task.id,
-                status="failed",
-                errorMessage=f"Hermes execution failed: {exc}"[:500],
-            )
+            try:
+                await self.client.update_task(
+                    task.id,
+                    status="failed",
+                    errorMessage=f"Hermes execution failed: {exc}"[:500],
+                )
+            except Exception:
+                logger.debug("Could not mark Hermes task '%s' failed", task.id, exc_info=True)
             return True
 
-    async def sync_once(self) -> int:
+    async def sync_once(self, *, wait_for_executions: bool = True) -> int:
         """Read current Hermes states once and mirror them truthfully to Willow HQ."""
         observations = await self.source.read_agents()
         seen_ids: set[str] = set()
@@ -933,6 +982,7 @@ class ReadOnlyHermesBridge:
             agent_id = obs.willow_agent_id
             seen_ids.add(agent_id)
             effective_status: AgentStatus = obs.status if obs.is_online else "offline"
+            currently_executing = self._is_executing_task(agent_id)
 
             if agent_id not in self._registered_ids:
                 await self._register_observation(obs)
@@ -951,10 +1001,11 @@ class ReadOnlyHermesBridge:
                     self._online_ids.discard(agent_id)
             else:
                 try:
+                    # Preserve 'working' status while an approved task is actively running!
                     await self.client.heartbeat(
                         agent_id,
-                        status=effective_status,
-                        observable_activity=obs.observable_activity,
+                        status=None if currently_executing else effective_status,
+                        observable_activity=None if currently_executing else obs.observable_activity,
                         metadata=obs.metadata,
                     )
                     self._online_ids.add(agent_id)
@@ -966,10 +1017,16 @@ class ReadOnlyHermesBridge:
                     else:
                         raise
 
-            # Strictly opt-in: execute one CEO-approved task if enabled & Hermes is online
+            # Strictly opt-in: kick off one CEO-approved task without blocking sibling profiles
             exec_cfg = self._execution_targets.get(agent_id)
-            if exec_cfg is not None and obs.is_online:
-                await self._poll_and_execute_approved_task(agent_id, exec_cfg)
+            if exec_cfg is not None and obs.is_online and not currently_executing:
+                if wait_for_executions:
+                    await self._poll_and_execute_approved_task(agent_id, exec_cfg)
+                else:
+                    self._active_exec_tasks[agent_id] = asyncio.create_task(
+                        self._poll_and_execute_approved_task(agent_id, exec_cfg),
+                        name=f"willow-hermes-exec-{agent_id}",
+                    )
 
         # Any previously online Hermes agent missing from current probe is marked offline once
         disappeared = self._online_ids - seen_ids
@@ -1000,7 +1057,7 @@ class ReadOnlyHermesBridge:
         try:
             while not self._stop_event.is_set():
                 try:
-                    await self.sync_once()
+                    await self.sync_once(wait_for_executions=False)
                 except Exception:
                     logger.exception("Hermes bridge sync iteration failed")
 
@@ -1011,6 +1068,10 @@ class ReadOnlyHermesBridge:
                 except asyncio.TimeoutError:
                     continue
         finally:
+            for exec_task in list(self._active_exec_tasks.values()):
+                if not exec_task.done():
+                    exec_task.cancel()
+            await self.await_executions()
             for online_id in list(self._online_ids):
                 try:
                     await self.client.disconnect_agent(

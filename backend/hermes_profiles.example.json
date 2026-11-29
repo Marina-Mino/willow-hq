@@ -1,5 +1,5 @@
 {
-  "description": "Multi-Profile Hermes Bridge Manifest (copy to hermes_profiles.json when ready to add Tech Buddy alongside Daily Buddy). Strictly read-only by default (enableTaskExecution: false).",
+  "description": "Multi-Profile Hermes Bridge Manifest (copy to hermes_profiles.json when ready to add Tech Buddy on Floor 2 alongside Daily Buddy on Floor 3). Daily Buddy stays strictly read-only (0 tokens); Tech Buddy supports CEO-approved task dispatch!",
   "profiles": [
     {
       "externalId": "daily-buddy",
@@ -28,7 +28,7 @@
       "gatewayPort": 8643,
       "hermesHome": "~/.hermes-tech",
       "chatEndpointPath": "/v1/chat",
-      "enableTaskExecution": false,
+      "enableTaskExecution": true,
       "enabled": false
     }
   ]
