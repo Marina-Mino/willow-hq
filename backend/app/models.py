@@ -62,6 +62,8 @@ RuntimeType = Literal["simulated", "hermes", "python-worker", "custom"]
 
 TaskStatus = Literal["queued", "in_progress", "completed", "failed", "cancelled"]
 
+TaskApprovalState = Literal["not_required", "pending", "approved", "rejected"]
+
 TaskPriority = Literal["low", "normal", "high", "urgent"]
 
 WorkstationKind = Literal[
@@ -82,6 +84,7 @@ OfficeEventType = Literal[
     "agent.reconnected",
     "task.created",
     "task.assigned",
+    "task.approval_updated",
     "task.started",
     "task.progress",
     "task.completed",
@@ -172,6 +175,11 @@ class Task(CamelModel):
     assigned_agent_id: str | None = None
     status: TaskStatus = "queued"
     priority: TaskPriority = "normal"
+    requires_approval: bool = False
+    approval_state: TaskApprovalState = "not_required"
+    approved_at: str | None = None
+    approved_by: str | None = None
+    approval_note: str | None = None
     created_at: str
     started_at: str | None = None
     completed_at: str | None = None
@@ -288,8 +296,15 @@ class TaskCreateRequest(CamelModel):
     required_capabilities: list[str] = Field(default_factory=list)
     assigned_agent_id: str | None = None
     priority: TaskPriority = "normal"
+    requires_approval: bool = False
     is_simulated: bool = False
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class TaskApprovalRequest(CamelModel):
+    decision: Literal["approve", "reject"]
+    approved_by: str = Field(default="CEO", min_length=1, max_length=80)
+    note: str | None = Field(default=None, max_length=500)
 
 
 class TaskUpdateRequest(CamelModel):

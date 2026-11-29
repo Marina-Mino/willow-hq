@@ -14,6 +14,8 @@ build/
 .env
 .env.*
 !.env.example
+backend/team.json
+backend/hermes_profiles.json
 
 # Databases
 *.db

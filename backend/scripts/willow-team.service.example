@@ -1,0 +1,29 @@
+# Systemd user service template for CachyOS / Arch Linux
+# Runs your Floor 2 Multi-Agent AI Team (Research, Development, Content, Marketing) 24/7.
+# All API keys stay strictly in ~/willow-hq/backend/.env — never in team.json or the frontend.
+#
+# Install steps:
+#   cp ~/willow-hq/backend/team.example.json ~/willow-hq/backend/team.json
+#   # Edit team.json to pick which Floor 2 specialists & models to enable, then verify:
+#   ~/willow-hq/backend/.venv/bin/python -m app.adapters.team_launcher --config ~/willow-hq/backend/team.json --validate
+#   mkdir -p ~/.config/systemd/user
+#   cp ~/willow-hq/backend/scripts/willow-team.service.example ~/.config/systemd/user/willow-team.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now willow-team.service
+#   journalctl --user -u willow-team.service -f
+
+[Unit]
+Description=Willow Headquarters Floor 2 AI Team Launcher
+After=network-online.target willow-hq.service
+Wants=willow-hq.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/willow-hq/backend
+Environment=WILLOW_BACKEND_URL=http://127.0.0.1:8000
+ExecStart=%h/willow-hq/backend/.venv/bin/python -m app.adapters.team_launcher --config %h/willow-hq/backend/team.json
+Restart=on-failure
+RestartSec=8
+
+[Install]
+WantedBy=default.target

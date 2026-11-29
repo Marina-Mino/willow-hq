@@ -11,6 +11,8 @@ import {
   Plus,
   RefreshCw,
   Send,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Wifi,
   X,
@@ -80,7 +82,7 @@ function formatShortTime(iso: string | null | undefined): string {
  * Cute Adopt-Me-styled Tasks & Dispatch modal:
  * - View queued, active, completed, and failed tasks with live progress bars & output viewer
  * - Dispatch new tasks directly to a Floor 2 department or specific real AI employee
- * - Reassign or cancel live tasks cleanly
+ * - Explicit CEO Approval Gate (Approve / Reject) for Hermes or gated Floor 2 tasks
  */
 export function TasksModal() {
   const activeDrawer = useOfficeStore((s) => s.activeDrawer);
@@ -97,6 +99,7 @@ export function TasksModal() {
   const reconnectBackend = useOfficeStore((s) => s.reconnectBackend);
   const createTask = useOfficeStore((s) => s.createTask);
   const assignTask = useOfficeStore((s) => s.assignTask);
+  const reviewTaskApproval = useOfficeStore((s) => s.reviewTaskApproval);
   const cancelTask = useOfficeStore((s) => s.cancelTask);
   const selectAgent = useOfficeStore((s) => s.selectAgent);
   const setInteractionMode = useOfficeStore((s) => s.setInteractionMode);
@@ -113,7 +116,9 @@ export function TasksModal() {
   const [departmentId, setDepartmentId] = useState<DepartmentId | ''>('research');
   const [assignedAgentId, setAssignedAgentId] = useState<string>('');
   const [capabilitiesText, setCapabilitiesText] = useState('');
+  const [requiresApproval, setRequiresApproval] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [approvalBusyId, setApprovalBusyId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
 
@@ -132,6 +137,10 @@ export function TasksModal() {
 
   const isLiveBackend = backendStatus === 'live' || backendStatus === 'reconnecting';
   const realAgents = agents.filter((a) => !a.isSimulated);
+  const selectedAssignee = realAgents.find((a) => a.id === assignedAgentId) ?? null;
+  const isHermesSelected = selectedAssignee?.runtimeType === 'hermes';
+  const isSelectedReadOnlyHermes =
+    isHermesSelected && selectedAssignee?.metadata?.bridgeMode !== 'controlled_execution';
   const floor2Departments = departments.filter((d) =>
     FLOOR2_DEPARTMENT_IDS.includes(d.id),
   );
@@ -184,11 +193,13 @@ export function TasksModal() {
         departmentId: departmentId || null,
         assignedAgentId: assignedAgentId || null,
         requiredCapabilities: caps,
+        requiresApproval: requiresApproval || isHermesSelected,
       });
       setTitle('');
       setDescription('');
       setCapabilitiesText('');
       setPriority('normal');
+      setRequiresApproval(false);
       setExpandedTaskId(created.id);
       setTasksModalTab('queue');
     } catch (err) {
@@ -203,6 +214,17 @@ export function TasksModal() {
       await assignTask(task.id, nextAgentId || null);
     } catch {
       // ignore transient errors; backend WS / next refresh stays truthful
+    }
+  };
+
+  const handleApprovalDecision = async (task: Task, decision: 'approve' | 'reject') => {
+    setApprovalBusyId(task.id);
+    try {
+      await reviewTaskApproval(task.id, decision);
+    } catch {
+      // ignore transient error
+    } finally {
+      setApprovalBusyId(null);
     }
   };
 
@@ -246,7 +268,7 @@ export function TasksModal() {
                 </div>
                 <p className="text-[10px] font-bold text-[#6F4EA8]">
                   {isLiveBackend
-                    ? `${realAgents.length} real AI employee${realAgents.length === 1 ? '' : 's'} connected on Floor 2`
+                    ? `${realAgents.length} real AI employee${realAgents.length === 1 ? '' : 's'} connected in HQ`
                     : 'Offline fallback — start FastAPI backend to dispatch real tasks'}
                 </p>
               </div>
@@ -388,6 +410,18 @@ export function TasksModal() {
                                   {dept.name.split(' ')[0]}
                                 </span>
                               )}
+                              {task.requiresApproval && task.approvalState === 'pending' && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 font-display text-[10px] font-bold text-amber-800">
+                                  <ShieldAlert className="h-3 w-3" />
+                                  Needs Approval
+                                </span>
+                              )}
+                              {task.requiresApproval && task.approvalState === 'approved' && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-2 py-0.5 font-display text-[10px] font-bold text-emerald-700">
+                                  <ShieldCheck className="h-3 w-3" />
+                                  CEO Approved
+                                </span>
+                              )}
                             </div>
 
                             <h3 className="mt-1.5 font-display text-sm font-bold leading-snug text-[#3D2C24]">
@@ -426,6 +460,40 @@ export function TasksModal() {
                             )}
                           </button>
                         </div>
+
+                        {/* Inline CEO Approval Gate Bar (shows even while collapsed!) */}
+                        {isLiveBackend &&
+                          !task.isSimulated &&
+                          task.status === 'queued' &&
+                          task.requiresApproval &&
+                          task.approvalState === 'pending' && (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-200 bg-amber-50 px-2.5 py-2">
+                              <span className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
+                                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                                Held for CEO approval before running
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={approvalBusyId === task.id}
+                                  onClick={() => void handleApprovalDecision(task, 'approve')}
+                                  className="game-btn game-btn-mint px-2.5 py-1 text-[11px]"
+                                >
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={approvalBusyId === task.id}
+                                  onClick={() => void handleApprovalDecision(task, 'reject')}
+                                  className="game-btn game-btn-red px-2.5 py-1 text-[11px]"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" />
+                                  Reject
+                                </button>
+                              </div>
+                            </div>
+                          )}
 
                         {/* Live Progress Bar for in-progress tasks */}
                         {task.status === 'in_progress' && (
@@ -653,6 +721,28 @@ export function TasksModal() {
                   </select>
                 </div>
               </div>
+
+              {isSelectedReadOnlyHermes && (
+                <div className="rounded-2xl border-2 border-[#B7ECE4] bg-[#ECFDFA] px-3 py-2 text-[11px] font-bold text-[#0F6960]">
+                  {selectedAssignee?.displayName} is in <strong>Read-Only mode</strong> (0 API
+                  tokens) — tasks stay queued for reference unless opt-in execution is enabled or
+                  you assign a Floor 2 AI worker.
+                </div>
+              )}
+
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border-2 border-[#F0E2D0] bg-[#FFFBF4] px-3 py-2 text-xs font-bold text-[#5C493E]">
+                <input
+                  type="checkbox"
+                  checked={requiresApproval || isHermesSelected}
+                  disabled={isHermesSelected}
+                  onChange={(e) => setRequiresApproval(e.target.checked)}
+                  className="h-4 w-4 rounded accent-[#8C57FF]"
+                />
+                <span>
+                  Require explicit <strong>CEO Approval</strong> before any worker can claim this
+                  task{isHermesSelected ? ' (always required for Hermes)' : ''}
+                </span>
+              </label>
 
               <div>
                 <label className="mb-1 block font-display text-xs font-bold text-[#5C493E]">

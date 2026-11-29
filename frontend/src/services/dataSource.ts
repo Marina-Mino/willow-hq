@@ -38,5 +38,10 @@ export interface OfficeDataSource {
   unregisterAgent?(agentId: string): Promise<Agent>;
   createTask?(input: CreateTaskInput): Promise<Task>;
   assignTask?(taskId: string, agentId: string | null): Promise<Task>;
+  reviewTaskApproval?(
+    taskId: string,
+    decision: 'approve' | 'reject',
+    note?: string,
+  ): Promise<Task>;
   cancelTask?(taskId: string): Promise<Task>;
 }

@@ -12,6 +12,7 @@ from app.managers.event_manager import EventManager
 from app.models import (
     Agent,
     Task,
+    TaskApprovalRequest,
     TaskClaimNextRequest,
     TaskClaimRequest,
     TaskCreateRequest,
@@ -105,14 +106,22 @@ class TaskManager:
                 if department_id is None:
                     department_id = assigned_agent.department_id
 
+            # Guardrail: Tasks targeting Hermes always require explicit CEO approval before execution!
+            requires_approval = bool(
+                req.requires_approval
+                or (assigned_agent is not None and assigned_agent.runtime_type == "hermes")
+            )
+            approval_state = "pending" if requires_approval else "not_required"
+
             await conn.execute(
                 """
                 INSERT INTO tasks (
                     id, title, description, department_id, required_capabilities_json,
-                    assigned_agent_id, status, priority, created_at, started_at,
+                    assigned_agent_id, status, priority, requires_approval, approval_state,
+                    approved_at, approved_by, approval_note, created_at, started_at,
                     completed_at, updated_at, progress_percent, output_summary,
                     output_detail, error_message, is_simulated, metadata_json
-                ) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, NULL, NULL, ?, 0, NULL, NULL, NULL, ?, ?);
+                ) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, NULL, NULL, NULL, ?, NULL, NULL, ?, 0, NULL, NULL, NULL, ?, ?);
                 """,
                 (
                     task_id,
@@ -122,6 +131,8 @@ class TaskManager:
                     json.dumps(required_caps),
                     req.assigned_agent_id,
                     req.priority,
+                    1 if requires_approval else 0,
+                    approval_state,
                     now,
                     now,
                     1 if req.is_simulated else 0,
@@ -134,9 +145,10 @@ class TaskManager:
             task = row_to_task(row)
 
         task_payload = task.model_dump(mode="json", by_alias=True)
+        approval_suffix = " (awaiting CEO approval)" if task.requires_approval else ""
         await self.events.emit(
             "task.created",
-            f"Task queued: '{task.title}' (priority: {task.priority}).",
+            f"Task queued: '{task.title}' (priority: {task.priority}){approval_suffix}.",
             agent_id=task.assigned_agent_id,
             task_id=task.id,
             is_simulated=task.is_simulated,
@@ -146,7 +158,7 @@ class TaskManager:
         if assigned_agent is not None:
             await self.events.emit(
                 "task.assigned",
-                f"Task '{task.title}' assigned to {assigned_agent.display_name}.",
+                f"Task '{task.title}' assigned to {assigned_agent.display_name}{approval_suffix}.",
                 agent_id=assigned_agent.id,
                 task_id=task.id,
                 is_simulated=task.is_simulated,
@@ -154,6 +166,86 @@ class TaskManager:
             )
 
         return task
+
+    async def review_task_approval(self, task_id: str, req: TaskApprovalRequest) -> Task:
+        """Explicit CEO approve/reject gate for controlled tasks (including Hermes execution)."""
+        now = utc_now_iso()
+        async with self.db.transaction() as conn:
+            async with conn.execute("SELECT * FROM tasks WHERE id = ?;", (task_id,)) as cur:
+                row = await cur.fetchone()
+            if row is None:
+                raise NotFoundError(f"Task '{task_id}' not found.", code="task_not_found")
+            prev = row_to_task(row)
+
+            if prev.status in TERMINAL_TASK_STATUSES:
+                raise ConflictError(
+                    f"Task '{task_id}' is already '{prev.status}' and cannot change approval state.",
+                    code="invalid_task_transition",
+                )
+            if prev.status != "queued":
+                raise ConflictError(
+                    f"Task '{task_id}' is already in progress and does not need approval.",
+                    code="invalid_task_transition",
+                )
+
+            if req.decision == "approve":
+                next_approval = "approved"
+                next_status = "queued"
+                next_completed = prev.completed_at
+            else:
+                next_approval = "rejected"
+                next_status = "cancelled"
+                next_completed = now
+
+            await conn.execute(
+                """
+                UPDATE tasks
+                SET requires_approval = 1,
+                    approval_state = ?,
+                    approved_at = ?,
+                    approved_by = ?,
+                    approval_note = ?,
+                    status = ?,
+                    completed_at = ?,
+                    updated_at = ?
+                WHERE id = ?;
+                """,
+                (
+                    next_approval,
+                    now,
+                    req.approved_by,
+                    req.note,
+                    next_status,
+                    next_completed,
+                    now,
+                    task_id,
+                ),
+            )
+            async with conn.execute("SELECT * FROM tasks WHERE id = ?;", (task_id,)) as cur:
+                updated_row = await cur.fetchone()
+            assert updated_row is not None
+            updated = row_to_task(updated_row)
+
+        task_payload = updated.model_dump(mode="json", by_alias=True)
+        verb = "approved" if req.decision == "approve" else "rejected"
+        await self.events.emit(
+            "task.approval_updated",
+            f"{req.approved_by} {verb} task '{updated.title}'.",
+            agent_id=updated.assigned_agent_id,
+            task_id=updated.id,
+            is_simulated=updated.is_simulated,
+            payload={"task": task_payload, "decision": req.decision},
+        )
+        if req.decision == "reject":
+            await self.events.emit(
+                "task.cancelled",
+                f"Task cancelled (approval rejected): '{updated.title}'.",
+                agent_id=updated.assigned_agent_id,
+                task_id=updated.id,
+                is_simulated=updated.is_simulated,
+                payload={"task": task_payload},
+            )
+        return updated
 
     async def claim_task(self, task_id: str, req: TaskClaimRequest) -> Task:
         """Atomically claim a specific queued task for an agent and transition it to in_progress."""
@@ -170,6 +262,11 @@ class TaskManager:
                 raise ConflictError(
                     f"Task '{task_id}' cannot be claimed because its status is '{task.status}'.",
                     code="task_not_claimable",
+                )
+            if task.requires_approval and task.approval_state != "approved":
+                raise ConflictError(
+                    f"Task '{task_id}' requires CEO approval before it can be claimed (current state: '{task.approval_state}').",
+                    code="task_requires_approval",
                 )
             if task.assigned_agent_id is not None and task.assigned_agent_id != req.agent_id:
                 raise ConflictError(
@@ -212,6 +309,7 @@ class TaskManager:
                 """
                 SELECT * FROM tasks
                 WHERE status = 'queued'
+                  AND (requires_approval = 0 OR approval_state = 'approved')
                   AND (assigned_agent_id = ? OR assigned_agent_id IS NULL)
                 ORDER BY
                     CASE WHEN assigned_agent_id = ? THEN 0 ELSE 1 END ASC,
@@ -229,6 +327,15 @@ class TaskManager:
 
             chosen: Task | None = None
             for candidate in candidates:
+                # Extra safety: Hermes agents only claim tasks explicitly assigned to them AND approved!
+                if agent.runtime_type == "hermes":
+                    if (
+                        candidate.assigned_agent_id != req.agent_id
+                        or candidate.approval_state != "approved"
+                    ):
+                        continue
+                    chosen = candidate
+                    break
                 if candidate.assigned_agent_id == req.agent_id:
                     chosen = candidate
                     break
@@ -280,17 +387,27 @@ class TaskManager:
                 if req.update_assigned_agent or req.assigned_agent_id is not None
                 else prev.assigned_agent_id
             )
+            next_requires_approval = prev.requires_approval
+            next_approval_state = prev.approval_state
             if next_assigned_id != prev.assigned_agent_id:
                 assigned_changed = True
                 if next_assigned_id is not None:
                     async with conn.execute(
-                        "SELECT id FROM agents WHERE id = ?;", (next_assigned_id,)
+                        "SELECT id, runtime_type FROM agents WHERE id = ?;", (next_assigned_id,)
                     ) as cur:
-                        if await cur.fetchone() is None:
+                        target_agent_row = await cur.fetchone()
+                        if target_agent_row is None:
                             raise NotFoundError(
                                 f"Agent '{next_assigned_id}' not found.",
                                 code="agent_not_found",
                             )
+                        if (
+                            target_agent_row["runtime_type"] == "hermes"
+                            and next_status == "queued"
+                            and next_approval_state == "not_required"
+                        ):
+                            next_requires_approval = True
+                            next_approval_state = "pending"
 
             next_started_at = prev.started_at
             next_completed_at = prev.completed_at
@@ -335,6 +452,8 @@ class TaskManager:
                     assigned_agent_id = ?,
                     status = ?,
                     priority = ?,
+                    requires_approval = ?,
+                    approval_state = ?,
                     started_at = ?,
                     completed_at = ?,
                     updated_at = ?,
@@ -351,6 +470,8 @@ class TaskManager:
                     next_assigned_id,
                     next_status,
                     next_priority,
+                    1 if next_requires_approval else 0,
+                    next_approval_state,
                     next_started_at,
                     next_completed_at,
                     now,

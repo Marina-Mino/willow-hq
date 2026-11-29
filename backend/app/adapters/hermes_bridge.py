@@ -156,6 +156,11 @@ class CachyOSHermesConfig:
     gateway_host: str = DEFAULT_GATEWAY_HOST
     gateway_port: int | None = DEFAULT_GATEWAY_PORT
     gateway_probe_timeout_sec: float = 0.25
+    chat_endpoint_path: str = "/v1/chat"
+    # Strictly opt-in controlled task execution (OFF by default -> 100% read-only, 0 tokens!)
+    # Even when enabled, Willow HQ only releases tasks explicitly APPROVED by the CEO.
+    enable_task_execution: bool = False
+    task_execution_timeout_sec: float = 120.0
 
     hermes_home: Path | None = None
     home_dir: Path = field(default_factory=Path.home)
@@ -173,7 +178,50 @@ class CachyOSHermesConfig:
     def resolved_hint_file(self) -> Path:
         if self.status_hint_file is not None:
             return self.status_hint_file
-        return self.home_dir / ".willow-hq" / "hermes-status.json"
+        if self.external_id == "daily-buddy":
+            return self.home_dir / ".willow-hq" / "hermes-status.json"
+        safe = self.external_id.strip().lower().replace(" ", "-")
+        return self.home_dir / ".willow-hq" / f"hermes-status-{safe}.json"
+
+    @property
+    def willow_agent_id(self) -> str:
+        safe = self.external_id.strip().lower().replace(" ", "-")
+        return safe if safe.startswith("hermes-") else f"hermes-{safe}"
+
+    @classmethod
+    def from_profile_dict(cls, raw: dict[str, Any]) -> CachyOSHermesConfig:
+        raw_port = raw.get("gatewayPort", DEFAULT_GATEWAY_PORT)
+        port = int(raw_port) if raw_port is not None and int(raw_port) > 0 else None
+        raw_patterns = raw.get("processPatterns")
+        if isinstance(raw_patterns, list):
+            patterns = tuple(str(p).strip() for p in raw_patterns if str(p).strip())
+        elif isinstance(raw_patterns, str) and raw_patterns.strip():
+            patterns = tuple(p.strip() for p in raw_patterns.split(",") if p.strip())
+        else:
+            patterns = DEFAULT_PROCESS_PATTERNS
+
+        return cls(
+            external_id=str(raw.get("externalId") or "daily-buddy").strip(),
+            display_name=str(raw.get("displayName") or "Daily Buddy (Hermes)").strip(),
+            role=str(raw.get("role") or "CEO Personal Assistant (Hermes)").strip(),
+            department_id=raw.get("departmentId", "executive"),
+            workstation_id=str(raw["workstationId"]).strip()
+            if raw.get("workstationId")
+            else None,
+            model_provider=str(raw["modelProvider"]).strip()
+            if raw.get("modelProvider")
+            else "openrouter",
+            model_id=str(raw["modelId"]).strip() if raw.get("modelId") else "nous",
+            gateway_host=str(raw.get("gatewayHost") or DEFAULT_GATEWAY_HOST).strip(),
+            gateway_port=port,
+            chat_endpoint_path=str(raw.get("chatEndpointPath") or "/v1/chat").strip(),
+            enable_task_execution=bool(raw.get("enableTaskExecution", False)),
+            hermes_home=Path(str(raw["hermesHome"])).expanduser()
+            if raw.get("hermesHome")
+            else None,
+            process_patterns=patterns or DEFAULT_PROCESS_PATTERNS,
+            active_window_sec=float(raw.get("activeWindowSec", 15.0)),
+        )
 
 
 @dataclass(slots=True)
@@ -182,6 +230,17 @@ class ProcMatch:
     comm: str
     cmdline: str
     cpu_jiffies: int
+    is_gui_helper: bool = False
+
+
+_GUI_HELPER_MARKERS = (
+    "chrome_crashpad",
+    "--type=renderer",
+    "--type=gpu-process",
+    "--type=utility",
+    "--type=zygote",
+    "--type=crashpad-handler",
+)
 
 
 class HermesSource(ABC):
@@ -236,6 +295,8 @@ def _scan_linux_proc(
         if not any(pat in haystack for pat in lowered_patterns):
             continue
 
+        is_gui_helper = any(marker in haystack for marker in _GUI_HELPER_MARKERS)
+
         cpu_jiffies = 0
         try:
             stat_text = (entry / "stat").read_text(encoding="utf-8", errors="ignore")
@@ -254,6 +315,7 @@ def _scan_linux_proc(
                 comm=comm or "hermes",
                 cmdline=cmdline[:240],
                 cpu_jiffies=cpu_jiffies,
+                is_gui_helper=is_gui_helper,
             )
         )
 
@@ -269,8 +331,9 @@ def _discover_hermes_dirs(config: CachyOSHermesConfig) -> list[Path]:
     candidates: list[Path] = []
     if config.hermes_home is not None:
         candidates.append(config.hermes_home)
-    for rel in DEFAULT_HERMES_CANDIDATE_DIRS:
-        candidates.append(config.home_dir / rel)
+    else:
+        for rel in DEFAULT_HERMES_CANDIDATE_DIRS:
+            candidates.append(config.home_dir / rel)
 
     for candidate in candidates:
         try:
@@ -517,10 +580,17 @@ class CachyOSHermesSource(HermesSource):
         hint: dict[str, Any] | None,
         now: float,
     ) -> HermesAgentObservation:
-        is_running = gateway_reachable or len(procs) > 0
+        # Secondary Hermes profiles (e.g. Tech Buddy on :8643) isolate liveness strictly to their own port
+        if self.config.gateway_port is not None and self.config.external_id != "daily-buddy":
+            is_running = gateway_reachable
+        else:
+            is_running = gateway_reachable or len(procs) > 0
+
         cpu_delta = 0
         next_totals: dict[int, int] = {}
         for p in procs:
+            if p.is_gui_helper:
+                continue
             next_totals[p.pid] = p.cpu_jiffies
             prev = self._last_cpu_totals.get(p.pid)
             if prev is not None and p.cpu_jiffies > prev:
@@ -561,7 +631,12 @@ class CachyOSHermesSource(HermesSource):
             persona = persona or f_persona
             skill = skill or f_skill
 
-        active_persona = persona or "Daily Buddy"
+        default_persona = (
+            "Daily Buddy"
+            if self.config.external_id == "daily-buddy"
+            else self.config.display_name.replace(" (Hermes)", "")
+        )
+        active_persona = persona or default_persona
 
         if not is_running and hint is None:
             status: AgentStatus = "offline"
@@ -602,10 +677,14 @@ class CachyOSHermesSource(HermesSource):
         else:
             signal_source = "proc_only"
 
+        bridge_mode = (
+            "controlled_execution" if self.config.enable_task_execution else "read_only"
+        )
         metadata: dict[str, Any] = {
             "hostOs": "cachyos-linux",
-            "bridgeMode": "read_only",
-            "singleInstance": True,
+            "bridgeMode": bridge_mode,
+            "taskExecutionEnabled": self.config.enable_task_execution,
+            "singleInstance": self.config.external_id == "daily-buddy",
             "journalPrivacy": "status_only_never_reads_journal",
             "toolsets": ["web", "memory", "no_mcp"],
             "gatewayReachable": gateway_reachable,
@@ -632,8 +711,76 @@ class CachyOSHermesSource(HermesSource):
         )
 
 
+class MultiProfileHermesSource(HermesSource):
+    """Combines multiple independent CachyOSHermesSource probes (e.g., Daily Buddy + future Tech Buddy)."""
+
+    def __init__(self, sources: list[CachyOSHermesSource]) -> None:
+        self.sources = sources
+
+    def inspect_diagnostics(self, *, now: float | None = None) -> dict[str, Any]:
+        return {
+            "os": "linux-cachyos",
+            "multiProfile": True,
+            "profileCount": len(self.sources),
+            "profiles": [src.inspect_diagnostics(now=now) for src in self.sources],
+        }
+
+    async def read_agents(self) -> list[HermesAgentObservation]:
+        all_obs: list[HermesAgentObservation] = []
+        for src in self.sources:
+            all_obs.extend(await src.read_agents())
+        return all_obs
+
+
+def load_hermes_profiles(path: Path) -> list[CachyOSHermesConfig]:
+    """Load enabled Hermes profile configurations from a JSON manifest (hermes_profiles.json)."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    profiles_raw = raw.get("profiles") if isinstance(raw, dict) else raw
+    if not isinstance(profiles_raw, list):
+        raise ValueError("Hermes profiles config must contain a JSON array under 'profiles'.")
+
+    configs: list[CachyOSHermesConfig] = []
+    seen_ids: set[str] = set()
+    for item in profiles_raw:
+        if not isinstance(item, dict):
+            continue
+        if not item.get("enabled", True):
+            continue
+        cfg = CachyOSHermesConfig.from_profile_dict(item)
+        if cfg.willow_agent_id in seen_ids:
+            raise ValueError(f"Duplicate Hermes profile id '{cfg.willow_agent_id}' in {path}.")
+        seen_ids.add(cfg.willow_agent_id)
+        configs.append(cfg)
+    return configs
+
+
+def _extract_hermes_reply(payload: Any) -> str:
+    """Extract assistant reply text from Hermes local OpenAI-compatible or custom JSON responses."""
+    if isinstance(payload, dict):
+        choices = payload.get("choices")
+        if isinstance(choices, list) and choices:
+            first = choices[0]
+            if isinstance(first, dict):
+                msg = first.get("message")
+                if isinstance(msg, dict) and isinstance(msg.get("content"), str):
+                    return msg["content"].strip()
+                if isinstance(first.get("text"), str):
+                    return first["text"].strip()
+        for key in ("response", "reply", "content", "text", "output"):
+            val = payload.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    return ""
+
+
 class ReadOnlyHermesBridge:
-    """Syncs real Hermes observations into Willow HQ over localhost or Tailscale (read-only)."""
+    """Syncs real Hermes observations into Willow HQ (strictly read-only by default).
+
+    Optional opt-in controlled execution:
+    - Only active for profiles explicitly configured with `enable_task_execution=True`.
+    - Only claims tasks directly assigned to that Hermes agent AND explicitly approved by the CEO
+      (`approvalState == "approved"`, enforced by both the backend and this bridge).
+    """
 
     def __init__(
         self,
@@ -641,6 +788,8 @@ class ReadOnlyHermesBridge:
         client: WillowBackendClient,
         *,
         poll_interval_sec: float = 5.0,
+        execution_configs: list[CachyOSHermesConfig] | None = None,
+        hermes_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.source = source
         self.client = client
@@ -648,6 +797,12 @@ class ReadOnlyHermesBridge:
         self._registered_ids: set[str] = set()
         self._online_ids: set[str] = set()
         self._stop_event = asyncio.Event()
+        self._hermes_transport = hermes_transport
+        self._execution_targets: dict[str, CachyOSHermesConfig] = {
+            cfg.willow_agent_id: cfg
+            for cfg in (execution_configs or [])
+            if cfg.enable_task_execution and cfg.gateway_port is not None
+        }
 
     def request_stop(self) -> None:
         self._stop_event.set()
@@ -655,15 +810,22 @@ class ReadOnlyHermesBridge:
     async def _register_observation(self, obs: HermesAgentObservation) -> None:
         agent_id = obs.willow_agent_id
         effective_status: AgentStatus = obs.status if obs.is_online else "offline"
+        exec_enabled = agent_id in self._execution_targets
+        bridge_mode = "controlled_execution" if exec_enabled else "read_only"
+        description = (
+            "Hermes Agent on CachyOS Linux with opt-in CEO-approved task execution."
+            if exec_enabled
+            else (
+                "Hermes Agent on CachyOS Linux synced strictly read-only "
+                "(zero extra LLM tokens). Dynamically assumes Daily, Academic, Tech, "
+                "and Work Buddy personas."
+            )
+        )
         payload: dict[str, Any] = {
             "id": agent_id,
             "displayName": obs.display_name,
             "role": obs.role,
-            "description": (
-                "Single Hermes Desktop instance on CachyOS Linux synced read-only "
-                "(zero extra LLM quota). Dynamically assumes Daily, Academic, Tech, "
-                "and Work Buddy personas."
-            ),
+            "description": description,
             "departmentId": obs.department_id,
             "autoAssignWorkstation": obs.workstation_id is None,
             "runtimeType": "hermes",
@@ -673,7 +835,11 @@ class ReadOnlyHermesBridge:
             "status": effective_status,
             "observableActivity": obs.observable_activity,
             "isSimulated": False,
-            "metadata": {"bridgeMode": "read_only", **obs.metadata},
+            "metadata": {
+                "bridgeMode": bridge_mode,
+                "taskExecutionEnabled": exec_enabled,
+                **obs.metadata,
+            },
         }
         if obs.workstation_id is not None:
             payload["workstationId"] = obs.workstation_id
@@ -684,6 +850,79 @@ class ReadOnlyHermesBridge:
             self._online_ids.add(agent_id)
         else:
             self._online_ids.discard(agent_id)
+
+    async def _poll_and_execute_approved_task(
+        self, agent_id: str, cfg: CachyOSHermesConfig
+    ) -> bool:
+        """Opt-in only: claim & execute a single CEO-approved task assigned to this Hermes agent."""
+        if not cfg.enable_task_execution or cfg.gateway_port is None:
+            return False
+
+        task = await self.client.claim_next_task(
+            agent_id,
+            department_id=cfg.department_id,
+            observable_activity=f"{cfg.display_name} · Claimed approved task",
+        )
+        if task is None:
+            return False
+
+        # Double guardrail: refuse unless explicitly approved by CEO!
+        if task.approval_state != "approved":
+            await self.client.update_task(
+                task.id,
+                status="failed",
+                errorMessage="Refused unapproved Hermes task execution.",
+            )
+            return False
+
+        path = cfg.chat_endpoint_path if cfg.chat_endpoint_path.startswith("/") else f"/{cfg.chat_endpoint_path}"
+        endpoint = f"http://{cfg.gateway_host}:{cfg.gateway_port}{path}"
+        prompt = f"Task from Willow Headquarters CEO:\nTitle: {task.title}\n"
+        if task.description:
+            prompt += f"\nInstructions:\n{task.description}\n"
+        prompt += "\nProvide a concise summary first, followed by clear actionable details."
+
+        try:
+            await self.client.update_task(
+                task.id,
+                progressPercent=30,
+                observableActivity=f"Hermes working on: {task.title}",
+            )
+            async with httpx.AsyncClient(
+                timeout=cfg.task_execution_timeout_sec,
+                transport=self._hermes_transport,
+            ) as http_client:
+                resp = await http_client.post(
+                    endpoint,
+                    json={
+                        "model": cfg.model_id or "nous",
+                        "messages": [{"role": "user", "content": prompt}],
+                    },
+                )
+            if resp.status_code >= 400:
+                raise RuntimeError(f"Hermes local endpoint returned HTTP {resp.status_code}")
+
+            text = _extract_hermes_reply(resp.json()) or "Completed by Hermes."
+            first_line = next(
+                (ln.strip("#* -") for ln in text.splitlines() if ln.strip()),
+                f"Completed: {task.title}",
+            )
+            await self.client.update_task(
+                task.id,
+                status="completed",
+                progressPercent=100,
+                outputSummary=first_line[:240],
+                outputDetail=text,
+                metadata={"executedBy": agent_id, "endpoint": endpoint},
+            )
+            return True
+        except Exception as exc:
+            await self.client.update_task(
+                task.id,
+                status="failed",
+                errorMessage=f"Hermes execution failed: {exc}"[:500],
+            )
+            return True
 
     async def sync_once(self) -> int:
         """Read current Hermes states once and mirror them truthfully to Willow HQ."""
@@ -702,7 +941,7 @@ class ReadOnlyHermesBridge:
                     try:
                         await self.client.disconnect_agent(
                             agent_id,
-                            reason=obs.observable_activity or "Hermes Desktop not running",
+                            reason=obs.observable_activity or "Hermes Agent not running",
                         )
                     except httpx.HTTPStatusError as exc:
                         if exc.response.status_code == 404:
@@ -726,6 +965,11 @@ class ReadOnlyHermesBridge:
                         await self._register_observation(obs)
                     else:
                         raise
+
+            # Strictly opt-in: execute one CEO-approved task if enabled & Hermes is online
+            exec_cfg = self._execution_targets.get(agent_id)
+            if exec_cfg is not None and obs.is_online:
+                await self._poll_and_execute_approved_task(agent_id, exec_cfg)
 
         # Any previously online Hermes agent missing from current probe is marked offline once
         disappeared = self._online_ids - seen_ids
@@ -780,8 +1024,8 @@ class ReadOnlyHermesBridge:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Read-only CachyOS Linux bridge mirroring your Hermes Desktop instance "
-            "(Daily Buddy) into Willow Headquarters with zero LLM quota usage."
+            "Read-only CachyOS Linux bridge mirroring your Hermes Agent instance(s) "
+            "(Daily Buddy, plus optional multi-profile Tech Buddy) into Willow Headquarters."
         )
     )
     parser.add_argument(
@@ -795,6 +1039,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Sync observed Hermes status once to Willow HQ and exit",
     )
     parser.add_argument(
+        "--profiles-config",
+        default=os.getenv("HERMES_PROFILES_CONFIG") or None,
+        help="Optional JSON manifest for multi-profile Hermes setups (see backend/hermes_profiles.example.json)",
+    )
+    parser.add_argument(
         "--backend-url",
         default=os.getenv("WILLOW_BACKEND_URL", "http://127.0.0.1:8000"),
         help="Willow HQ backend URL (localhost or Tailscale IP, e.g. http://100.x.y.z:8000)",
@@ -802,7 +1051,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--name",
         default=os.getenv("HERMES_DISPLAY_NAME", "Daily Buddy (Hermes)"),
-        help="Display name inside Willow HQ",
+        help="Display name inside Willow HQ (single-profile mode)",
     )
     parser.add_argument(
         "--department",
@@ -846,6 +1095,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Comma-separated Linux process patterns identifying Hermes Desktop / hermes-agent",
     )
     parser.add_argument(
+        "--enable-task-execution",
+        action="store_true",
+        help="Opt-in: allow executing ONLY explicitly CEO-approved Willow tasks via local Hermes /v1/chat (OFF by default)",
+    )
+    parser.add_argument(
         "--poll-sec",
         type=float,
         default=float(os.getenv("HERMES_POLL_SEC", "5.0")),
@@ -869,45 +1123,67 @@ async def _main() -> None:
     )
 
     args = _build_parser().parse_args()
-    patterns = tuple(p.strip() for p in args.process_patterns.split(",") if p.strip())
-    department: DepartmentId = args.department
-    workstation = args.workstation.strip() if args.workstation else None
-    gateway_port = args.gateway_port if args.gateway_port and args.gateway_port > 0 else None
 
-    config = CachyOSHermesConfig(
-        display_name=args.name,
-        department_id=department,
-        workstation_id=workstation or None,
-        model_provider=args.model_provider.strip() or None,
-        model_id=args.model_id.strip() or None,
-        gateway_host=args.gateway_host.strip() or DEFAULT_GATEWAY_HOST,
-        gateway_port=gateway_port,
-        hermes_home=Path(args.hermes_home).expanduser() if args.hermes_home else None,
-        process_patterns=patterns or DEFAULT_PROCESS_PATTERNS,
-        active_window_sec=args.active_window_sec,
-    )
-    source = CachyOSHermesSource(config)
+    if args.profiles_config:
+        configs = load_hermes_profiles(Path(args.profiles_config).expanduser())
+        if not configs:
+            raise SystemExit(f"No enabled Hermes profiles found in {args.profiles_config}.")
+        if args.enable_task_execution:
+            for cfg in configs:
+                cfg.enable_task_execution = True
+        source: HermesSource = MultiProfileHermesSource(
+            [CachyOSHermesSource(cfg) for cfg in configs]
+        )
+        if args.inspect:
+            assert isinstance(source, MultiProfileHermesSource)
+            print(json.dumps(source.inspect_diagnostics(), indent=2))
+            return
+    else:
+        patterns = tuple(p.strip() for p in args.process_patterns.split(",") if p.strip())
+        department: DepartmentId = args.department
+        workstation = args.workstation.strip() if args.workstation else None
+        gateway_port = args.gateway_port if args.gateway_port and args.gateway_port > 0 else None
 
-    if args.inspect:
-        diag = source.inspect_diagnostics()
-        print(json.dumps(diag, indent=2))
-        return
+        single_cfg = CachyOSHermesConfig(
+            display_name=args.name,
+            department_id=department,
+            workstation_id=workstation or None,
+            model_provider=args.model_provider.strip() or None,
+            model_id=args.model_id.strip() or None,
+            gateway_host=args.gateway_host.strip() or DEFAULT_GATEWAY_HOST,
+            gateway_port=gateway_port,
+            enable_task_execution=bool(args.enable_task_execution),
+            hermes_home=Path(args.hermes_home).expanduser() if args.hermes_home else None,
+            process_patterns=patterns or DEFAULT_PROCESS_PATTERNS,
+            active_window_sec=args.active_window_sec,
+        )
+        configs = [single_cfg]
+        single_source = CachyOSHermesSource(single_cfg)
+        source = single_source
+        if args.inspect:
+            print(json.dumps(single_source.inspect_diagnostics(), indent=2))
+            return
 
     async with WillowBackendClient(
         base_url=args.backend_url,
         api_key=os.getenv("WILLOW_API_KEY") or None,
     ) as client:
-        bridge = ReadOnlyHermesBridge(source, client, poll_interval_sec=args.poll_sec)
+        bridge = ReadOnlyHermesBridge(
+            source,
+            client,
+            poll_interval_sec=args.poll_sec,
+            execution_configs=configs,
+        )
         if args.once:
             await bridge.sync_once()
-            logger.info("Synced read-only Hermes observation once to %s", args.backend_url)
+            logger.info("Synced Hermes observation(s) once to %s", args.backend_url)
             return
+        exec_count = sum(1 for c in configs if c.enable_task_execution)
         logger.info(
-            "Starting Read-Only CachyOS Hermes Bridge -> %s (desk=%s, gateway=%s:%s, poll=%ss, 0 LLM tokens)",
+            "Starting CachyOS Hermes Bridge -> %s (profiles=%d, controlled_exec=%d, poll=%ss)",
             args.backend_url,
-            config.workstation_id,
-            config.gateway_host,
-            config.gateway_port or "disabled",
+            len(configs),
+            exec_count,
             args.poll_sec,
         )
         await bridge.run_forever()

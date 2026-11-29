@@ -67,6 +67,8 @@ export type TaskStatus =
   | 'failed'
   | 'cancelled';
 
+export type TaskApprovalState = 'not_required' | 'pending' | 'approved' | 'rejected';
+
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 
 export type InteractionMode = 'management' | 'exploration';
@@ -178,6 +180,11 @@ export interface Task {
   assignedAgentId: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  requiresApproval?: boolean;
+  approvalState?: TaskApprovalState;
+  approvedAt?: string | null;
+  approvedBy?: string | null;
+  approvalNote?: string | null;
   createdAt: string;
   startedAt: string | null;
   completedAt: string | null;
@@ -197,6 +204,7 @@ export type OfficeEventType =
   | 'agent.reconnected'
   | 'task.created'
   | 'task.assigned'
+  | 'task.approval_updated'
   | 'task.started'
   | 'task.progress'
   | 'task.completed'
@@ -263,6 +271,7 @@ export interface CreateTaskInput {
   requiredCapabilities?: string[];
   assignedAgentId?: string | null;
   priority?: TaskPriority;
+  requiresApproval?: boolean;
 }
 
 export interface UpdateTaskInput {

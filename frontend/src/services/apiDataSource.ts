@@ -416,6 +416,21 @@ export class ApiOfficeDataSource implements OfficeDataSource {
     });
   }
 
+  async reviewTaskApproval(
+    taskId: string,
+    decision: 'approve' | 'reject',
+    note?: string,
+  ): Promise<Task> {
+    return this.requestJson<Task>(`/tasks/${encodeURIComponent(taskId)}/approval`, {
+      method: 'POST',
+      body: JSON.stringify({
+        decision,
+        approvedBy: 'CEO',
+        ...(note ? { note } : {}),
+      }),
+    });
+  }
+
   async cancelTask(taskId: string): Promise<Task> {
     return this.requestJson<Task>(`/tasks/${encodeURIComponent(taskId)}`, {
       method: 'PATCH',

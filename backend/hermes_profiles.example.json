@@ -1,0 +1,35 @@
+{
+  "description": "Multi-Profile Hermes Bridge Manifest (copy to hermes_profiles.json when ready to add Tech Buddy alongside Daily Buddy). Strictly read-only by default (enableTaskExecution: false).",
+  "profiles": [
+    {
+      "externalId": "daily-buddy",
+      "displayName": "Daily Buddy (Hermes)",
+      "role": "CEO Personal Assistant (Hermes)",
+      "departmentId": "executive",
+      "workstationId": "ws-ceo-pa-01",
+      "modelProvider": "openrouter",
+      "modelId": "nous",
+      "gatewayHost": "127.0.0.1",
+      "gatewayPort": 8642,
+      "hermesHome": "~/.hermes",
+      "chatEndpointPath": "/v1/chat",
+      "enableTaskExecution": false,
+      "enabled": true
+    },
+    {
+      "externalId": "tech-buddy",
+      "displayName": "Tech Buddy (Hermes)",
+      "role": "Tech Researcher (Hermes)",
+      "departmentId": "research",
+      "workstationId": "ws-research-01",
+      "modelProvider": "openrouter",
+      "modelId": "nous",
+      "gatewayHost": "127.0.0.1",
+      "gatewayPort": 8643,
+      "hermesHome": "~/.hermes-tech",
+      "chatEndpointPath": "/v1/chat",
+      "enableTaskExecution": false,
+      "enabled": false
+    }
+  ]
+}

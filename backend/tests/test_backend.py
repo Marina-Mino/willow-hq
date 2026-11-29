@@ -1111,5 +1111,394 @@ async def test_cachyos_hermes_bridge_daily_buddy_e2e_on_ceo_pa_desk(tmp_path: Pa
                 assert recovered["workstationId"] == "ws-ceo-pa-01"
 
 
+@pytest.mark.asyncio
+async def test_legacy_sqlite_db_migrates_approval_columns_safely(tmp_path: Path) -> None:
+    """Verify existing pre-2.5 willow.db files upgrade cleanly without losing tasks."""
+    import sqlite3
+
+    db_file = tmp_path / "legacy_willow.db"
+    conn = sqlite3.connect(db_file)
+    conn.executescript(
+        """
+        CREATE TABLE tasks (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            department_id TEXT,
+            required_capabilities_json TEXT NOT NULL DEFAULT '[]',
+            assigned_agent_id TEXT,
+            status TEXT NOT NULL DEFAULT 'queued',
+            priority TEXT NOT NULL DEFAULT 'normal',
+            created_at TEXT NOT NULL,
+            started_at TEXT,
+            completed_at TEXT,
+            updated_at TEXT NOT NULL,
+            progress_percent INTEGER,
+            output_summary TEXT,
+            output_detail TEXT,
+            error_message TEXT,
+            is_simulated INTEGER NOT NULL DEFAULT 0,
+            metadata_json TEXT NOT NULL DEFAULT '{}'
+        );
+        INSERT INTO tasks (id, title, created_at, updated_at)
+        VALUES ('task-legacy-1', 'Pre-2.5 existing task', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    settings = _make_settings(tmp_path, db_path=str(db_file))
+    app = create_app(settings, start_health_monitor=False)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+            legacy = (await api.get("/api/tasks/task-legacy-1")).json()
+            assert legacy["title"] == "Pre-2.5 existing task"
+            assert legacy["requiresApproval"] is False
+            assert legacy["approvalState"] == "not_required"
+
+            gated = (
+                await api.post(
+                    "/api/tasks",
+                    json={"title": "Gated task after migration", "requiresApproval": True},
+                )
+            ).json()
+            assert gated["requiresApproval"] is True
+            assert gated["approvalState"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_controlled_task_approval_guardrails_and_hermes_opt_in_execution(
+    tmp_path: Path,
+) -> None:
+    """Verify CEO approval blocks unapproved claims, and opt-in Hermes executes ONLY approved tasks."""
+    import json
+    from app.adapters.hermes_bridge import (
+        CachyOSHermesConfig,
+        HermesAgentObservation,
+        HermesSource,
+        ReadOnlyHermesBridge,
+    )
+
+    class StaticTechBuddySource(HermesSource):
+        async def read_agents(self) -> list[HermesAgentObservation]:
+            return [
+                HermesAgentObservation(
+                    external_id="tech-buddy",
+                    display_name="Tech Buddy (Hermes)",
+                    role="Tech Researcher (Hermes)",
+                    department_id="research",
+                    workstation_id="ws-research-01",
+                    status="idle",
+                    observable_activity="Tech Buddy · Ready",
+                    is_online=True,
+                )
+            ]
+
+    called_prompts: list[str] = []
+
+    def _mock_hermes_chat(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        called_prompts.append(body["messages"][0]["content"])
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": "Arch Linux Kernel Summary\n- Latest 6.14 scheduler tweaks look solid."
+                        }
+                    }
+                ]
+            },
+        )
+
+    exec_cfg = CachyOSHermesConfig(
+        external_id="tech-buddy",
+        display_name="Tech Buddy (Hermes)",
+        role="Tech Researcher (Hermes)",
+        department_id="research",
+        workstation_id="ws-research-01",
+        gateway_host="127.0.0.1",
+        gateway_port=8643,
+        enable_task_execution=True,
+    )
+
+    app = create_app(_make_settings(tmp_path), start_health_monitor=False)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with WillowBackendClient(base_url="http://test", transport=transport) as bclient:
+            bridge = ReadOnlyHermesBridge(
+                StaticTechBuddySource(),
+                bclient,
+                execution_configs=[exec_cfg],
+                hermes_transport=httpx.MockTransport(_mock_hermes_chat),
+            )
+            await bridge.sync_once()
+
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+                # 1. Task assigned to Hermes ALWAYS requires CEO approval automatically
+                t1 = (
+                    await api.post(
+                        "/api/tasks",
+                        json={
+                            "title": "Compare CachyOS kernel benchmarks",
+                            "assignedAgentId": "hermes-tech-buddy",
+                        },
+                    )
+                ).json()
+                assert t1["requiresApproval"] is True
+                assert t1["approvalState"] == "pending"
+
+                # Direct claim is rejected with 409 while pending approval
+                claim_blocked = await api.post(
+                    f"/api/tasks/{t1['id']}/claim",
+                    json={"agentId": "hermes-tech-buddy"},
+                )
+                assert claim_blocked.status_code == 409
+
+                # Bridge sync MUST NOT execute unapproved task (0 calls to local /v1/chat!)
+                await bridge.sync_once()
+                assert len(called_prompts) == 0
+                assert (await api.get(f"/api/tasks/{t1['id']}")).json()["status"] == "queued"
+
+                # 2. CEO explicitly approves -> next sync claims & executes cleanly!
+                approved = (
+                    await api.post(
+                        f"/api/tasks/{t1['id']}/approval",
+                        json={"decision": "approve", "approvedBy": "CEO"},
+                    )
+                ).json()
+                assert approved["approvalState"] == "approved"
+                assert approved["approvedBy"] == "CEO"
+
+                await bridge.sync_once()
+                assert len(called_prompts) == 1
+                assert "Compare CachyOS kernel benchmarks" in called_prompts[0]
+                done = (await api.get(f"/api/tasks/{t1['id']}")).json()
+                assert done["status"] == "completed"
+                assert done["outputSummary"] == "Arch Linux Kernel Summary"
+                assert "6.14 scheduler" in (done["outputDetail"] or "")
+
+                # 3. CEO rejects a second Hermes task -> immediately cancelled & never run
+                t2 = (
+                    await api.post(
+                        "/api/tasks",
+                        json={
+                            "title": "Risky draft",
+                            "assignedAgentId": "hermes-tech-buddy",
+                        },
+                    )
+                ).json()
+                rejected = (
+                    await api.post(
+                        f"/api/tasks/{t2['id']}/approval",
+                        json={"decision": "reject", "approvedBy": "CEO", "note": "Skip for now"},
+                    )
+                ).json()
+                assert rejected["approvalState"] == "rejected"
+                assert rejected["status"] == "cancelled"
+
+                # 4. Reassigning an unassigned queued task to Hermes automatically turns on approval gate!
+                t3 = (
+                    await api.post(
+                        "/api/tasks",
+                        json={"title": "Unassigned research task", "departmentId": "research"},
+                    )
+                ).json()
+                assert t3["requiresApproval"] is False
+                reassigned = (
+                    await api.patch(
+                        f"/api/tasks/{t3['id']}",
+                        json={"assignedAgentId": "hermes-tech-buddy", "updateAssignedAgent": True},
+                    )
+                ).json()
+                assert reassigned["requiresApproval"] is True
+                assert reassigned["approvalState"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_multi_profile_hermes_isolation_and_gui_helper_cpu_filter(tmp_path: Path) -> None:
+    """Verify multi-profile Daily Buddy + Tech Buddy isolation and Chromium GUI helper CPU exclusion."""
+    import socket
+    from app.adapters.hermes_bridge import (
+        CachyOSHermesConfig,
+        CachyOSHermesSource,
+        MultiProfileHermesSource,
+        load_hermes_profiles,
+    )
+
+    # Confirm shipped hermes_profiles.example.json loads cleanly (only Daily Buddy enabled by default)
+    example_profiles = load_hermes_profiles(
+        Path(__file__).resolve().parents[1] / "hermes_profiles.example.json"
+    )
+    assert len(example_profiles) == 1
+    assert example_profiles[0].willow_agent_id == "hermes-daily-buddy"
+    assert example_profiles[0].enable_task_execution is False
+
+    proc_root = tmp_path / "proc"
+    proc_root.mkdir()
+    daily_home = tmp_path / "hermes-daily"
+    tech_home = tmp_path / "hermes-tech"
+    daily_home.mkdir()
+    tech_home.mkdir()
+
+    # Electron GUI renderer helper process with huge CPU delta must NOT trigger 'working'
+    gui_proc = proc_root / "9910"
+    gui_proc.mkdir()
+    (gui_proc / "comm").write_text("Hermes\n", encoding="utf-8")
+    (gui_proc / "cmdline").write_bytes(b"/opt/Hermes/hermes\x00--type=renderer\x00")
+    (gui_proc / "stat").write_text(
+        "9910 (Hermes) S 1 1 1 0 -1 0 0 0 0 0 10 5 0 0\n", encoding="utf-8"
+    )
+
+    # Bind only Daily Buddy's port; leave Tech Buddy's port closed
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv_daily, socket.socket(
+        socket.AF_INET, socket.SOCK_STREAM
+    ) as srv_unused:
+        srv_daily.bind(("127.0.0.1", 0))
+        srv_daily.listen(1)
+        daily_port = srv_daily.getsockname()[1]
+
+        srv_unused.bind(("127.0.0.1", 0))
+        closed_tech_port = srv_unused.getsockname()[1]
+        srv_unused.close()
+
+        daily_src = CachyOSHermesSource(
+            CachyOSHermesConfig(
+                external_id="daily-buddy",
+                display_name="Daily Buddy (Hermes)",
+                department_id="executive",
+                workstation_id="ws-ceo-pa-01",
+                gateway_port=daily_port,
+                hermes_home=daily_home,
+                proc_root=proc_root,
+            )
+        )
+        tech_src = CachyOSHermesSource(
+            CachyOSHermesConfig(
+                external_id="tech-buddy",
+                display_name="Tech Buddy (Hermes)",
+                department_id="research",
+                workstation_id="ws-research-01",
+                gateway_port=closed_tech_port,
+                hermes_home=tech_home,
+                proc_root=proc_root,
+            )
+        )
+        multi = MultiProfileHermesSource([daily_src, tech_src])
+
+        # First read initializes CPU baseline
+        obs1 = await multi.read_agents()
+        by_id1 = {o.willow_agent_id: o for o in obs1}
+        assert by_id1["hermes-daily-buddy"].is_online is True
+        assert by_id1["hermes-daily-buddy"].status == "idle"
+        # Secondary profile stays truthfully offline when its own port is closed!
+        assert by_id1["hermes-tech-buddy"].is_online is False
+        assert by_id1["hermes-tech-buddy"].status == "offline"
+
+        # Huge CPU jump on Electron renderer helper must be ignored -> Daily Buddy stays idle!
+        (gui_proc / "stat").write_text(
+            "9910 (Hermes) R 1 1 1 0 -1 0 0 0 0 0 900 200 0 0\n", encoding="utf-8"
+        )
+        obs2 = await multi.read_agents()
+        by_id2 = {o.willow_agent_id: o for o in obs2}
+        assert by_id2["hermes-daily-buddy"].status == "idle"
+
+
+@pytest.mark.asyncio
+async def test_floor2_team_launcher_validation_and_demo_team_e2e(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify team_launcher config validation and concurrent multi-agent Floor 2 task execution."""
+    import asyncio
+    from app.adapters.team_launcher import (
+        Floor2TeamSupervisor,
+        default_demo_team,
+        load_team_manifest,
+        validate_team_specs,
+    )
+
+    # 1. Demo team validates cleanly with 0 API keys
+    demo_specs = default_demo_team()
+    for spec in demo_specs:
+        spec.demo_duration_sec = 0.05
+        spec.poll_interval_sec = 0.05
+        spec.heartbeat_interval_sec = 5.0
+    demo_report = validate_team_specs(demo_specs)
+    assert demo_report["allReady"] is True
+    assert demo_report["enabledCount"] == 3
+
+    # 2. Example real team manifest detects missing GOOGLE_API_KEY without making API calls
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    example_specs = load_team_manifest(Path(__file__).resolve().parents[1] / "team.example.json")
+    report_missing = validate_team_specs(example_specs)
+    assert report_missing["allReady"] is False
+    assert report_missing["members"][0]["requiredEnvVar"] == "GOOGLE_API_KEY"
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-present-key")
+    report_ready = validate_team_specs(example_specs)
+    assert report_ready["allReady"] is True
+
+    # 3. Launch 3 concurrent Floor 2 demo specialists and complete tasks across departments!
+    app = create_app(_make_settings(tmp_path), start_health_monitor=False)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        supervisor = Floor2TeamSupervisor(
+            demo_specs,
+            backend_url="http://test",
+            backend_transport=transport,
+        )
+        runner = asyncio.create_task(supervisor.run_forever(install_signal_handlers=False))
+        try:
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+                # Wait for all 3 Floor 2 agents to register onto their department desks
+                for _ in range(40):
+                    agents = (await api.get("/api/agents")).json()
+                    if len(agents) == 3:
+                        break
+                    await asyncio.sleep(0.05)
+
+                agents = (await api.get("/api/agents")).json()
+                by_dept = {a["departmentId"]: a for a in agents}
+                assert by_dept["research"]["workstationId"] == "ws-research-01"
+                assert by_dept["development"]["workstationId"] == "ws-dev-01"
+                assert by_dept["content"]["workstationId"] == "ws-content-01"
+
+                # Dispatch 2 concurrent tasks to research and content
+                t_res = (
+                    await api.post(
+                        "/api/tasks",
+                        json={"title": "Research competitor pricing", "departmentId": "research"},
+                    )
+                ).json()
+                t_cnt = (
+                    await api.post(
+                        "/api/tasks",
+                        json={"title": "Draft launch announcement", "departmentId": "content"},
+                    )
+                ).json()
+
+                for _ in range(60):
+                    r1 = (await api.get(f"/api/tasks/{t_res['id']}")).json()
+                    r2 = (await api.get(f"/api/tasks/{t_cnt['id']}")).json()
+                    if r1["status"] == "completed" and r2["status"] == "completed":
+                        break
+                    await asyncio.sleep(0.05)
+
+                assert (await api.get(f"/api/tasks/{t_res['id']}")).json()["status"] == "completed"
+                assert (await api.get(f"/api/tasks/{t_cnt['id']}")).json()["status"] == "completed"
+        finally:
+            supervisor.request_stop()
+            await asyncio.wait_for(runner, timeout=5.0)
+
+        # Graceful stop disconnects all 3 Floor 2 specialists cleanly
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+            after = (await api.get("/api/agents")).json()
+            assert all(a["status"] == "offline" for a in after)
+            assert all(a["connectionState"] == "disconnected" for a in after)
+
+
+
 
 

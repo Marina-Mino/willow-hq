@@ -1,0 +1,29 @@
+# Systemd user service template for CachyOS / Arch Linux
+# Runs the unified Willow Headquarters 3D Office + FastAPI backend 24/7 on port 8000
+# (localhost + private Tailscale tailnet only — never exposed via Funnel).
+#
+# Install steps:
+#   mkdir -p ~/.config/systemd/user
+#   cp ~/willow-hq/backend/scripts/willow-hq.service.example ~/.config/systemd/user/willow-hq.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now willow-hq.service
+#   journalctl --user -u willow-hq.service -f
+#
+# Optional (keep running even when logged out of the desktop session):
+#   sudo loginctl enable-linger "$USER"
+
+[Unit]
+Description=Willow Headquarters (3D AI Office + FastAPI Backend)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/willow-hq/backend
+Environment=WILLOW_HOST=0.0.0.0
+Environment=WILLOW_PORT=8000
+ExecStart=%h/willow-hq/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

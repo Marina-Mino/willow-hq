@@ -162,6 +162,11 @@ interface OfficeState {
   unregisterAgent: (agentId: string) => Promise<Agent>;
   createTask: (input: CreateTaskInput) => Promise<Task>;
   assignTask: (taskId: string, agentId: string | null) => Promise<Task>;
+  reviewTaskApproval: (
+    taskId: string,
+    decision: 'approve' | 'reject',
+    note?: string,
+  ) => Promise<Task>;
   cancelTask: (taskId: string) => Promise<Task>;
 }
 
@@ -839,6 +844,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
         case 'task.created':
         case 'task.assigned':
+        case 'task.approval_updated':
         case 'task.started':
         case 'task.progress':
         case 'task.completed':
@@ -951,6 +957,22 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       tasks: upsertTask(state.tasks, task),
     }));
     sfxEngine.playUiClick();
+    return task;
+  },
+
+  reviewTaskApproval: async (taskId, decision, note) => {
+    if (!activeDataSource.reviewTaskApproval) {
+      throw new Error('Backend not connected.');
+    }
+    const task = await activeDataSource.reviewTaskApproval(taskId, decision, note);
+    set((state) => ({
+      tasks: upsertTask(state.tasks, task),
+    }));
+    if (decision === 'approve') {
+      sfxEngine.playUiPopOpen();
+    } else {
+      sfxEngine.playUiPopClose();
+    }
     return task;
   },
 

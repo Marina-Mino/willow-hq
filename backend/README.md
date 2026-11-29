@@ -63,13 +63,14 @@ WAL mode and foreign keys are enabled on startup:
 | | `POST /api/tasks` | Create queued task (direct agent assignment or department/capability routing) |
 | | `GET /api/tasks/{id}` | Inspect task including `outputSummary`, `outputDetail`, `errorMessage` |
 | | `PATCH /api/tasks/{id}` | Assign, start, report progress, complete, fail, or cancel task |
-| | `POST /api/tasks/{id}/claim` | Atomically claim a specific queued task |
+| | `POST /api/tasks/{id}/approval` | Explicit CEO approve / reject gate for controlled or Hermes tasks |
+| | `POST /api/tasks/{id}/claim` | Atomically claim a specific queued task (enforces CEO approval gate) |
 | | `POST /api/tasks/claim-next` | Atomically claim highest-priority matching queued task for a worker |
 | Realtime | `WS /ws/office` | Live event stream (`hello`, `event`, bidirectional `ping`/`pong` keepalive) |
 
 ---
 
-## Running Modular Workers
+## Running Modular Workers & Floor 2 Teams
 
 All API keys (`GOOGLE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `WILLOW_API_KEY`) stay strictly in `backend/.env` and are never exposed to the browser frontend.
 
@@ -77,21 +78,26 @@ All API keys (`GOOGLE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUT
 # Local verification worker (no external LLM key required)
 python -m app.adapters.simulated_worker --department research --name "Willow Demo Worker"
 
-# Test HealthMonitor stale-heartbeat detection (skips graceful disconnect on Ctrl+C)
-python -m app.adapters.simulated_worker --department development --name "Clara Dev Bot" --no-graceful-disconnect
+# Zero-token 3-employee Floor 2 Demo Team (Research + Development + Content)
+python -m app.adapters.team_launcher --demo-team
 
-# Preflight smoke-test your chosen AI provider key + backend connectivity
+# Multi-Agent Floor 2 AI Team from team.json (validate keys first with 0 tokens!)
+python -m app.adapters.team_launcher --config team.json --validate
+python -m app.adapters.team_launcher --config team.json
+
+# Individual AI employees (Gemini / ChatGPT / Claude / OpenRouter)
 python -m app.adapters.llm_worker --provider gemini --smoke-test
-
-# Modular AI employees (Gemini / ChatGPT / Claude / OpenRouter)
 python -m app.adapters.llm_worker --provider gemini --department research --name "Nova Researcher"
 python -m app.adapters.llm_worker --provider openai --department marketing --name "Atlas Marketer"
 python -m app.adapters.llm_worker --provider anthropic --department development --name "Clara Dev"
 python -m app.adapters.llm_worker --provider openrouter --model anthropic/claude-3.7-sonnet --department content
-# Read-Only Hermes Bridge for CachyOS Linux ("Daily Buddy" on F3 CEO PA desk, 0 LLM API quota)
+
+# Read-Only Hermes Bridge for CachyOS Linux ("Daily Buddy", plus multi-profile Tech Buddy)
 python -m app.adapters.hermes_bridge --inspect
 python -m app.adapters.hermes_bridge --backend-url http://127.0.0.1:8000
+python -m app.adapters.hermes_bridge --profiles-config hermes_profiles.json --inspect
 ```
 
-For full CachyOS Linux + Tailscale setup (including the one-command `./backend/scripts/start_willow_hq.sh` launcher and `systemd --user` auto-start), see `docs/HERMES_CACHYOS_BRIDGE.md`.
+See `docs/HERMES_CACHYOS_BRIDGE.md` and `docs/MILESTONE_2_5_GUIDE.md` for CachyOS `systemd --user` 24/7 auto-start, Floor 2 teams, and CEO approval guardrails.
+
 

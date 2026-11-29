@@ -8,6 +8,7 @@ from app.auth import verify_api_key
 from app.models import (
     DepartmentId,
     Task,
+    TaskApprovalRequest,
     TaskClaimNextRequest,
     TaskClaimNextResponse,
     TaskClaimRequest,
@@ -76,6 +77,18 @@ async def update_task(
 ) -> Task:
     task_manager = request.app.state.task_manager
     return await task_manager.update_task(task_id, payload)
+
+
+@router.post(
+    "/{task_id}/approval",
+    response_model=Task,
+    dependencies=[Depends(verify_api_key)],
+)
+async def review_task_approval(
+    task_id: str, payload: TaskApprovalRequest, request: Request
+) -> Task:
+    task_manager = request.app.state.task_manager
+    return await task_manager.review_task_approval(task_id, payload)
 
 
 @router.post(

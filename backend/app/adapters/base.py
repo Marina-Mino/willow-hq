@@ -177,6 +177,21 @@ class WillowBackendClient:
         raw_task = data.get("task")
         return Task.model_validate(raw_task) if raw_task is not None else None
 
+    async def review_task_approval(
+        self,
+        task_id: str,
+        *,
+        decision: str,
+        approved_by: str = "CEO",
+        note: str | None = None,
+    ) -> Task:
+        body: dict[str, Any] = {"decision": decision, "approvedBy": approved_by}
+        if note is not None:
+            body["note"] = note
+        resp = await self._client.post(f"/api/tasks/{task_id}/approval", json=body)
+        resp.raise_for_status()
+        return Task.model_validate(resp.json())
+
     async def update_task(self, task_id: str, **fields: Any) -> Task:
         resp = await self._client.patch(f"/api/tasks/{task_id}", json=fields)
         resp.raise_for_status()

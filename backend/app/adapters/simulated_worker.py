@@ -26,6 +26,7 @@ from app.adapters.base import (
     BaseAgentAdapter,
     ProgressCallback,
     TaskExecutionResult,
+    WillowBackendClient,
 )
 from app.config import BACKEND_ROOT
 from app.models import DepartmentId, Task
@@ -36,8 +37,14 @@ logger = logging.getLogger(__name__)
 class DemoTestWorker(BaseAgentAdapter):
     """Lightweight deterministic worker for verifying Willow HQ live registration & tasks."""
 
-    def __init__(self, config: AdapterConfig, *, step_delay_sec: float = 1.2) -> None:
-        super().__init__(config)
+    def __init__(
+        self,
+        config: AdapterConfig,
+        *,
+        client: WillowBackendClient | None = None,
+        step_delay_sec: float = 1.2,
+    ) -> None:
+        super().__init__(config, client=client)
         self.step_delay_sec = step_delay_sec
 
     async def execute_task(

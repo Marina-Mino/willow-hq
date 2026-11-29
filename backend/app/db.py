@@ -83,6 +83,11 @@ CREATE TABLE IF NOT EXISTS tasks (
     assigned_agent_id          TEXT,
     status                     TEXT NOT NULL DEFAULT 'queued',
     priority                   TEXT NOT NULL DEFAULT 'normal',
+    requires_approval          INTEGER NOT NULL DEFAULT 0,
+    approval_state             TEXT NOT NULL DEFAULT 'not_required',
+    approved_at                TEXT,
+    approved_by                TEXT,
+    approval_note              TEXT,
     created_at                 TEXT NOT NULL,
     started_at                 TEXT,
     completed_at               TEXT,
@@ -166,6 +171,7 @@ def row_to_workstation(row: aiosqlite.Row) -> Workstation:
 
 
 def row_to_task(row: aiosqlite.Row) -> Task:
+    keys = set(row.keys())
     return Task(
         id=row["id"],
         title=row["title"],
@@ -175,6 +181,11 @@ def row_to_task(row: aiosqlite.Row) -> Task:
         assigned_agent_id=row["assigned_agent_id"],
         status=row["status"],
         priority=row["priority"],
+        requires_approval=bool(row["requires_approval"]) if "requires_approval" in keys else False,
+        approval_state=row["approval_state"] if "approval_state" in keys and row["approval_state"] else "not_required",
+        approved_at=row["approved_at"] if "approved_at" in keys else None,
+        approved_by=row["approved_by"] if "approved_by" in keys else None,
+        approval_note=row["approval_note"] if "approval_note" in keys else None,
         created_at=row["created_at"],
         started_at=row["started_at"],
         completed_at=row["completed_at"],
@@ -230,7 +241,27 @@ class Database:
         await conn.executescript(SCHEMA_SQL)
         self._conn = conn
 
+        await self._migrate_schema()
         await self._seed_workstations()
+
+    async def _migrate_schema(self) -> None:
+        """Idempotently add Milestone 2.5 columns to pre-existing willow.db databases."""
+        conn = self.connection
+        async with conn.execute("PRAGMA table_info(tasks);") as cur:
+            existing_cols = {row["name"] for row in await cur.fetchall()}
+
+        migrations: list[tuple[str, str]] = [
+            ("requires_approval", "INTEGER NOT NULL DEFAULT 0"),
+            ("approval_state", "TEXT NOT NULL DEFAULT 'not_required'"),
+            ("approved_at", "TEXT"),
+            ("approved_by", "TEXT"),
+            ("approval_note", "TEXT"),
+        ]
+        for col_name, col_def in migrations:
+            if col_name not in existing_cols:
+                await conn.execute(
+                    f"ALTER TABLE tasks ADD COLUMN {col_name} {col_def};"
+                )
 
     async def close(self) -> None:
         if self._conn is not None:
