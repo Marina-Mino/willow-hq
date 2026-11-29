@@ -859,9 +859,10 @@ def test_willow_prefix_aliases_for_reverse_proxies(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_cachyos_hermes_source_proc_files_secrets_and_hint(tmp_path: Path) -> None:
-    """Verify read-only CachyOS Hermes detection: /proc, CPU delta, secret skipping, persona/skill & hint TTL."""
+    """Verify read-only CachyOS Hermes detection: TCP 8642, /proc, CPU delta, config.yaml/journal skipping, persona/skill & hint TTL."""
     import json
     import os
+    import socket
     import time
     from app.adapters.hermes_bridge import CachyOSHermesConfig, CachyOSHermesSource
 
@@ -878,31 +879,63 @@ async def test_cachyos_hermes_source_proc_files_secrets_and_hint(tmp_path: Path)
     (self_proc / "cmdline").write_bytes(b"python3\x00-m\x00app.adapters.hermes_bridge\x00")
     (self_proc / "stat").write_text("4242 (python3) S 1 1 1 0 -1 0 0 0 0 0 5 5 0 0\n", encoding="utf-8")
 
-    # Sensitive files inside ~/.hermes must NEVER be scanned or treated as activity
-    env_file = hermes_dir / ".env"
-    env_file.write_text("GOOGLE_API_KEY=super-secret-value\nAcademic Buddy arxiv\n", encoding="utf-8")
-    token_file = hermes_dir / "oauth_token.json"
-    token_file.write_text('{"token":"never-read","persona":"Tech Buddy"}', encoding="utf-8")
+    # Sensitive & private files inside ~/.hermes must NEVER be scanned or treated as activity
+    (hermes_dir / ".env").write_text("OPENROUTER_API_KEY=super-secret-value\n", encoding="utf-8")
+    (hermes_dir / "config.yaml").write_text("api_key: secret-in-config\nmodel: nous\n", encoding="utf-8")
+    (hermes_dir / "oauth_token.json").write_text('{"token":"never-read","persona":"Tech Buddy"}', encoding="utf-8")
+    (hermes_dir / "journal.md").write_text("Private Willow journal entry — never read\n", encoding="utf-8")
 
     config = CachyOSHermesConfig(
         home_dir=home_dir,
         proc_root=proc_root,
+        gateway_port=None,
         active_window_sec=15.0,
         hint_ttl_sec=60.0,
     )
     source = CachyOSHermesSource(config)
 
-    # Without Hermes Desktop running -> truthfully offline, 0 scanned non-secret files
+    # Without Hermes running -> truthfully offline, 0 scanned non-secret files
     diag_offline = source.inspect_diagnostics()
     assert diag_offline["matchedProcesses"] == []
+    assert diag_offline["gatewayReachable"] is False
     assert diag_offline["scannedNonSecretFiles"] == 0
     assert diag_offline["observation"]["id"] == "hermes-daily-buddy"
     assert diag_offline["observation"]["workstationId"] == "ws-ceo-pa-01"
     assert diag_offline["observation"]["departmentId"] == "executive"
+    assert diag_offline["observation"]["modelProvider"] == "openrouter"
+    assert diag_offline["observation"]["modelId"] == "nous"
     assert diag_offline["observation"]["isOnline"] is False
     assert diag_offline["observation"]["status"] == "offline"
+    assert diag_offline["observation"]["metadata"]["journalPrivacy"] == "status_only_never_reads_journal"
 
-    # 2. Start a synthetic Hermes Desktop process in /proc (old state file -> idle)
+    # 2. Pure local TCP liveness probe (mirrors real 127.0.0.1:8642 Hermes API server!)
+    # Even with empty /proc matches, a live local gateway port truthfully reports online!
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        ephemeral_port = srv.getsockname()[1]
+
+        tcp_source = CachyOSHermesSource(
+            CachyOSHermesConfig(
+                home_dir=home_dir,
+                proc_root=proc_root,
+                gateway_host="127.0.0.1",
+                gateway_port=ephemeral_port,
+            )
+        )
+        obs_tcp = (await tcp_source.read_agents())[0]
+        assert obs_tcp.is_online is True
+        assert obs_tcp.status == "idle"
+        assert obs_tcp.metadata["gatewayReachable"] is True
+        assert obs_tcp.metadata["signalSource"] == "gateway+files"
+
+    # Once TCP server closes -> truthfully offline again!
+    obs_tcp_closed = (await tcp_source.read_agents())[0]
+    assert obs_tcp_closed.is_online is False
+    assert obs_tcp_closed.status == "offline"
+    assert obs_tcp_closed.metadata["gatewayReachable"] is False
+
+    # 3. Start a synthetic Hermes Desktop process in /proc (old state file -> idle)
     hermes_proc = proc_root / "7777"
     hermes_proc.mkdir()
     (hermes_proc / "comm").write_text("hermes-desktop\n", encoding="utf-8")
@@ -923,19 +956,19 @@ async def test_cachyos_hermes_source_proc_files_secrets_and_hint(tmp_path: Path)
     assert obs_idle.metadata["activePersona"] == "Daily Buddy"
     assert obs_idle.metadata["detectedSkill"] is None
 
-    # 3. Fresh local file update with allowlisted persona & skill -> working!
+    # 4. Fresh local file update with allowlisted persona & skill -> working!
     session_log.write_text(
-        '{"event":"skill_run","persona":"Academic Buddy","skill":"arxiv"}\n',
+        '{"event":"skill_run","persona":"Tech Buddy","skill":"web_search"}\n',
         encoding="utf-8",
     )
     obs_working = (await source.read_agents())[0]
     assert obs_working.is_online is True
     assert obs_working.status == "working"
-    assert obs_working.observable_activity == "Academic Buddy · arxiv"
-    assert obs_working.metadata["activePersona"] == "Academic Buddy"
-    assert obs_working.metadata["detectedSkill"] == "arxiv"
+    assert obs_working.observable_activity == "Tech Buddy · web_search"
+    assert obs_working.metadata["activePersona"] == "Tech Buddy"
+    assert obs_working.metadata["detectedSkill"] == "web_search"
 
-    # 4. Make file old again, bump CPU jiffies delta -> still detects active working via CPU!
+    # 5. Make file old again, bump CPU jiffies delta -> still detects active working via CPU!
     os.utime(session_log, (old_ts, old_ts))
     (hermes_proc / "stat").write_text(
         "7777 (hermes-desktop) R 1 1 1 0 -1 0 0 0 0 0 140 30 0 0\n", encoding="utf-8"
@@ -944,7 +977,7 @@ async def test_cachyos_hermes_source_proc_files_secrets_and_hint(tmp_path: Path)
     assert obs_cpu.is_online is True
     assert obs_cpu.status == "working"
 
-    # 5. Fresh status hint file overrides persona/skill/activity cleanly; stale hint is ignored
+    # 6. Fresh status hint file overrides persona/skill/activity cleanly; stale hint is ignored
     hint_file = config.resolved_hint_file()
     hint_file.parent.mkdir(parents=True, exist_ok=True)
     hint_file.write_text(
@@ -952,15 +985,15 @@ async def test_cachyos_hermes_source_proc_files_secrets_and_hint(tmp_path: Path)
             {
                 "status": "working",
                 "persona": "Tech Buddy",
-                "skill": "grounded-citations",
-                "activity": "Tech Buddy · Checking grounded-citations",
+                "skill": "web_extract",
+                "activity": "Tech Buddy · Extracting web research",
             }
         ),
         encoding="utf-8",
     )
     obs_hint = (await source.read_agents())[0]
     assert obs_hint.status == "working"
-    assert obs_hint.observable_activity == "Tech Buddy · Checking grounded-citations"
+    assert obs_hint.observable_activity == "Tech Buddy · Extracting web research"
     assert obs_hint.metadata["signalSource"] == "status_hint"
 
     # Age hint past TTL -> ignored, falls back to /proc + files (idle since no CPU delta & old file)
@@ -1000,7 +1033,12 @@ async def test_cachyos_hermes_bridge_daily_buddy_e2e_on_ceo_pa_desk(tmp_path: Pa
     )
 
     source = CachyOSHermesSource(
-        CachyOSHermesConfig(home_dir=home_dir, proc_root=proc_root, active_window_sec=15.0)
+        CachyOSHermesConfig(
+            home_dir=home_dir,
+            proc_root=proc_root,
+            gateway_port=None,
+            active_window_sec=15.0,
+        )
     )
 
     app = create_app(_make_settings(tmp_path), start_health_monitor=False)
@@ -1017,7 +1055,8 @@ async def test_cachyos_hermes_bridge_daily_buddy_e2e_on_ceo_pa_desk(tmp_path: Pa
                 assert db_agent["departmentId"] == "executive"
                 assert db_agent["workstationId"] == "ws-ceo-pa-01"
                 assert db_agent["runtimeType"] == "hermes"
-                assert db_agent["modelProvider"] == "gemini"
+                assert db_agent["modelProvider"] == "openrouter"
+                assert db_agent["modelId"] == "nous"
                 assert db_agent["status"] == "idle"
                 assert db_agent["connectionState"] == "connected"
                 assert db_agent["metadata"]["bridgeMode"] == "read_only"

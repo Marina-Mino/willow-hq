@@ -33,6 +33,7 @@ import os
 from pathlib import Path
 import re
 import signal
+import socket
 import time
 from typing import Any
 
@@ -45,9 +46,9 @@ from app.models import AgentStatus, DepartmentId
 
 logger = logging.getLogger(__name__)
 
-# Filenames/patterns strictly ignored so secrets or credentials are never read
+# Filenames/patterns strictly ignored so API keys, config.yaml, tokens, or personal journal entries are NEVER read
 _SENSITIVE_NAME_RE = re.compile(
-    r"(^|/|\.)(env|secret|secrets|token|tokens|key|keys|credential|credentials|auth|oauth|password|passwd|private)",
+    r"(^|/|\.)(env|config\.(ya?ml|json|toml)|secret|secrets|token|tokens|key|keys|credential|credentials|auth|oauth|password|passwd|private|journal|diary|mood)",
     re.IGNORECASE,
 )
 
@@ -67,6 +68,10 @@ DEFAULT_BUDDY_PERSONAS: tuple[str, ...] = (
 )
 
 DEFAULT_HERMES_SKILLS: tuple[str, ...] = (
+    "web_search",
+    "web_extract",
+    "memory",
+    "buddy-personas",
     "arxiv",
     "competitor-news-monitor",
     "grounded-citations",
@@ -74,8 +79,6 @@ DEFAULT_HERMES_SKILLS: tuple[str, ...] = (
     "discord",
     "tailscale",
     "web-search",
-    "research",
-    "coding",
 )
 
 DEFAULT_PROCESS_PATTERNS: tuple[str, ...] = (
@@ -96,6 +99,9 @@ DEFAULT_HERMES_CANDIDATE_DIRS: tuple[str, ...] = (
     ".local/share/hermes",
 )
 
+DEFAULT_GATEWAY_HOST = "127.0.0.1"
+DEFAULT_GATEWAY_PORT = 8642
+
 
 @dataclass(slots=True)
 class HermesAgentObservation:
@@ -108,19 +114,21 @@ class HermesAgentObservation:
     workstation_id: str | None = None
     status: AgentStatus = "idle"
     observable_activity: str | None = None
-    model_provider: str | None = "gemini"
-    model_id: str | None = None
+    model_provider: str | None = "openrouter"
+    model_id: str | None = "nous"
     capabilities: list[str] = field(
         default_factory=lambda: [
             "personal-assistant",
             "daily-buddy",
-            "academic-buddy",
             "tech-buddy",
+            "academic-buddy",
             "work-buddy",
-            "arxiv",
-            "competitor-news-monitor",
-            "grounded-citations",
+            "web_search",
+            "web_extract",
+            "memory",
+            "no_mcp",
             "willow-gateway",
+            "discord-personas",
         ]
     )
     is_online: bool = True
@@ -141,8 +149,13 @@ class CachyOSHermesConfig:
     role: str = "CEO Personal Assistant (Hermes)"
     department_id: DepartmentId = "executive"
     workstation_id: str | None = "ws-ceo-pa-01"
-    model_provider: str | None = "gemini"
-    model_id: str | None = None
+    model_provider: str | None = "openrouter"
+    model_id: str | None = "nous"
+
+    # Local Hermes OpenAI-compatible runtime port (pure TCP liveness probe, 0 HTTP chat calls, 0 tokens!)
+    gateway_host: str = DEFAULT_GATEWAY_HOST
+    gateway_port: int | None = DEFAULT_GATEWAY_PORT
+    gateway_probe_timeout_sec: float = 0.25
 
     hermes_home: Path | None = None
     home_dir: Path = field(default_factory=Path.home)
@@ -377,23 +390,43 @@ def _read_status_hint(
         return None
 
 
-class CachyOSHermesSource(HermesSource):
-    """Read-only CachyOS Linux probe for a single Hermes Desktop instance (Daily Buddy).
+def _probe_local_tcp(host: str, port: int | None, timeout_sec: float = 0.25) -> bool:
+    """Pure read-only TCP liveness check (0 HTTP requests, 0 LLM calls, 0 tokens)."""
+    if port is None or port <= 0:
+        return False
+    try:
+        with socket.create_connection((host, port), timeout=timeout_sec):
+            return True
+    except OSError:
+        return False
 
-    Combines 3 truthful, zero-LLM-quota signals:
-    1. Linux `/proc` process presence + CPU activity delta (truthful online vs offline)
-    2. Optional fresh `~/.willow-hq/hermes-status.json` hint (persona / skill / activity)
-    3. Read-only `~/.hermes/` file mtime + allowlisted persona/skill label matching
+
+class CachyOSHermesSource(HermesSource):
+    """Read-only CachyOS Linux probe for a single Hermes Agent instance (Daily Buddy).
+
+    Combines 4 truthful, zero-LLM-quota signals without ever reading Willow Journal entries or secrets:
+    1. Pure local TCP liveness probe on `127.0.0.1:8642` (zero HTTP /v1/chat requests, zero tokens)
+    2. Linux `/proc` process presence + CPU activity delta (truthful online vs offline)
+    3. Optional fresh `~/.willow-hq/hermes-status.json` hint (persona / skill / activity)
+    4. Read-only `~/.hermes/` file mtime + allowlisted persona/skill label matching (skips config.yaml & secrets)
     """
 
     def __init__(self, config: CachyOSHermesConfig | None = None) -> None:
         self.config = config or CachyOSHermesConfig()
         self._last_cpu_totals: dict[int, int] = {}
 
+    def _probe_gateway(self) -> bool:
+        return _probe_local_tcp(
+            self.config.gateway_host,
+            self.config.gateway_port,
+            timeout_sec=self.config.gateway_probe_timeout_sec,
+        )
+
     def inspect_diagnostics(self, *, now: float | None = None) -> dict[str, Any]:
         """Return a secret-free diagnostic summary for `--inspect` CLI output."""
         ref_now = now if now is not None else time.time()
         exclude_pids = {os.getpid(), os.getppid()}
+        gateway_reachable = self._probe_gateway()
         procs = _scan_linux_proc(
             self.config.proc_root,
             self.config.process_patterns,
@@ -404,6 +437,7 @@ class CachyOSHermesSource(HermesSource):
         hint_path = self.config.resolved_hint_file()
         hint = _read_status_hint(hint_path, now=ref_now, ttl_sec=self.config.hint_ttl_sec)
         observation = self._build_observation(
+            gateway_reachable=gateway_reachable,
             procs=procs,
             dirs=dirs,
             newest_path=newest_path,
@@ -411,8 +445,15 @@ class CachyOSHermesSource(HermesSource):
             hint=hint,
             now=ref_now,
         )
+        gateway_endpoint = (
+            f"{self.config.gateway_host}:{self.config.gateway_port}"
+            if self.config.gateway_port and self.config.gateway_port > 0
+            else None
+        )
         return {
             "os": "linux-cachyos",
+            "gatewayEndpoint": gateway_endpoint,
+            "gatewayReachable": gateway_reachable,
             "matchedProcesses": [{"pid": p.pid, "comm": p.comm} for p in procs],
             "discoveredHermesDirs": [str(d) for d in dirs],
             "scannedNonSecretFiles": scanned,
@@ -432,6 +473,7 @@ class CachyOSHermesSource(HermesSource):
                 "status": observation.status,
                 "observableActivity": observation.observable_activity,
                 "modelProvider": observation.model_provider,
+                "modelId": observation.model_id,
                 "metadata": observation.metadata,
             },
         }
@@ -439,6 +481,7 @@ class CachyOSHermesSource(HermesSource):
     async def read_agents(self) -> list[HermesAgentObservation]:
         ref_now = time.time()
         exclude_pids = {os.getpid(), os.getppid()}
+        gateway_reachable = await asyncio.to_thread(self._probe_gateway)
         procs = _scan_linux_proc(
             self.config.proc_root,
             self.config.process_patterns,
@@ -453,6 +496,7 @@ class CachyOSHermesSource(HermesSource):
         )
         return [
             self._build_observation(
+                gateway_reachable=gateway_reachable,
                 procs=procs,
                 dirs=dirs,
                 newest_path=newest_path,
@@ -465,6 +509,7 @@ class CachyOSHermesSource(HermesSource):
     def _build_observation(
         self,
         *,
+        gateway_reachable: bool,
         procs: list[ProcMatch],
         dirs: list[Path],
         newest_path: Path | None,
@@ -472,7 +517,7 @@ class CachyOSHermesSource(HermesSource):
         hint: dict[str, Any] | None,
         now: float,
     ) -> HermesAgentObservation:
-        is_running = len(procs) > 0
+        is_running = gateway_reachable or len(procs) > 0
         cpu_delta = 0
         next_totals: dict[int, int] = {}
         for p in procs:
@@ -520,7 +565,7 @@ class CachyOSHermesSource(HermesSource):
 
         if not is_running and hint is None:
             status: AgentStatus = "offline"
-            activity = "Hermes Desktop not running"
+            activity = "Hermes Agent not running"
             is_online = False
         elif hint_status == "offline":
             status = "offline"
@@ -546,19 +591,30 @@ class CachyOSHermesSource(HermesSource):
             else:
                 activity = f"{active_persona} · Ready"
 
+        if hint is not None:
+            signal_source = "status_hint"
+        elif gateway_reachable and dirs:
+            signal_source = "gateway+files"
+        elif gateway_reachable:
+            signal_source = "gateway_port"
+        elif dirs:
+            signal_source = "proc+files"
+        else:
+            signal_source = "proc_only"
+
         metadata: dict[str, Any] = {
             "hostOs": "cachyos-linux",
             "bridgeMode": "read_only",
             "singleInstance": True,
+            "journalPrivacy": "status_only_never_reads_journal",
+            "toolsets": ["web", "memory", "no_mcp"],
+            "gatewayReachable": gateway_reachable,
+            "gatewayPort": self.config.gateway_port,
             "activePersona": active_persona,
             "detectedSkill": skill,
             "processCount": len(procs),
             "hermesDirsDetected": len(dirs),
-            "signalSource": (
-                "status_hint"
-                if hint is not None
-                else ("proc+files" if dirs else "proc_only")
-            ),
+            "signalSource": signal_source,
         }
 
         return HermesAgentObservation(
@@ -759,6 +815,27 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Target workstation ID (default: ws-ceo-pa-01, CEO Personal Assistant desk)",
     )
     parser.add_argument(
+        "--model-provider",
+        default=os.getenv("HERMES_MODEL_PROVIDER", "openrouter"),
+        help="Displayed model provider label in Willow HQ (default: openrouter)",
+    )
+    parser.add_argument(
+        "--model-id",
+        default=os.getenv("HERMES_MODEL_ID", "nous"),
+        help="Displayed model name in Willow HQ (default: nous)",
+    )
+    parser.add_argument(
+        "--gateway-host",
+        default=os.getenv("HERMES_GATEWAY_HOST", DEFAULT_GATEWAY_HOST),
+        help="Local Hermes API host for read-only TCP liveness check (default: 127.0.0.1)",
+    )
+    parser.add_argument(
+        "--gateway-port",
+        type=int,
+        default=int(os.getenv("HERMES_GATEWAY_PORT", str(DEFAULT_GATEWAY_PORT))),
+        help="Local Hermes API port for read-only TCP liveness check (default: 8642; 0 disables)",
+    )
+    parser.add_argument(
         "--hermes-home",
         default=os.getenv("HERMES_HOME") or None,
         help="Optional explicit Hermes state directory (auto-discovers ~/.hermes by default)",
@@ -766,7 +843,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--process-patterns",
         default=os.getenv("HERMES_PROCESS_PATTERNS", ",".join(DEFAULT_PROCESS_PATTERNS)),
-        help="Comma-separated Linux process patterns identifying Hermes Desktop",
+        help="Comma-separated Linux process patterns identifying Hermes Desktop / hermes-agent",
     )
     parser.add_argument(
         "--poll-sec",
@@ -795,11 +872,16 @@ async def _main() -> None:
     patterns = tuple(p.strip() for p in args.process_patterns.split(",") if p.strip())
     department: DepartmentId = args.department
     workstation = args.workstation.strip() if args.workstation else None
+    gateway_port = args.gateway_port if args.gateway_port and args.gateway_port > 0 else None
 
     config = CachyOSHermesConfig(
         display_name=args.name,
         department_id=department,
         workstation_id=workstation or None,
+        model_provider=args.model_provider.strip() or None,
+        model_id=args.model_id.strip() or None,
+        gateway_host=args.gateway_host.strip() or DEFAULT_GATEWAY_HOST,
+        gateway_port=gateway_port,
         hermes_home=Path(args.hermes_home).expanduser() if args.hermes_home else None,
         process_patterns=patterns or DEFAULT_PROCESS_PATTERNS,
         active_window_sec=args.active_window_sec,
@@ -821,9 +903,11 @@ async def _main() -> None:
             logger.info("Synced read-only Hermes observation once to %s", args.backend_url)
             return
         logger.info(
-            "Starting Read-Only CachyOS Hermes Bridge -> %s (desk=%s, poll=%ss, 0 LLM tokens)",
+            "Starting Read-Only CachyOS Hermes Bridge -> %s (desk=%s, gateway=%s:%s, poll=%ss, 0 LLM tokens)",
             args.backend_url,
             config.workstation_id,
+            config.gateway_host,
+            config.gateway_port or "disabled",
             args.poll_sec,
         )
         await bridge.run_forever()
